@@ -1,4 +1,4 @@
-# Status para a equipe — 19/11/2026
+# Status para a equipe — 24/11/2026
 
 ## Entrega atual
 
@@ -14,13 +14,13 @@ Fluxo das telas existentes integrado aos cinco serviços: Usuários, Salas, Rese
 - Confirmação/cancelamento gravam outbox na transação. Worker publica com confirm e roteamento obrigatório; consumidor deduplica event_id, persiste aviso e só então confirma processamento. Avisos visíveis e marcáveis como lidos pelo destinatário.
 - Quarentena confirmada antes do ACK; retry com atraso e limite de cinco tentativas. Teste no broker real verificou limite e recuperação do original após interrupção da conexão antes do confirm chegar à lógica.
 - Cinco schemas e históricos de migrações conferidos. Hashes de Usuários diferiam apenas entre LF e CRLF; comparação aceita ambas as representações, sem regravar histórico e ainda rejeita alterações no SQL. usuarios_app_local permite trabalhar sem redefinir a senha da role do colega.
-- 95 testes locais passaram: 67 nos serviços, 27 no frontend e um da comparação de hashes. Build frontend aprovado. Integrações reais e seus escopos registrados nas evidências.
+- Em 24/11, 96 testes locais passaram (68 nos serviços, 27 no frontend e um da comparação de hashes). Build frontend aprovado. A suíte de Reservas com PostgreSQL real passou nas 18 verificações, incluindo conflitos por sala e por participante, intervalos adjacentes e rollback da outbox.
 
 ## Concorrência e distribuição
 
-100 requisições totais, com até 10 simultâneas: um 201, 99 conflitos 409, zero erros inesperados e exatamente uma reserva/evento no banco. Mesma sessão e grupo sintético, não 100 pessoas distintas. 50 simultâneas reprovaram: um 201, 14 conflitos e 35 erros inesperados. Não executamos 100 simultâneas nem 1000 clientes.
+O reteste de 24/11 reproduziu 35 erros inesperados com 50 tentativas simultâneas. Após limitar criações em andamento e recusar cedo conflitos já confirmados, 50 e 100 tentativas simultâneas passaram com uma criação, 49 e 99 conflitos, respectivamente, e zero erros inesperados. O banco confirmou uma reserva e um evento de confirmação por rodada. No teste de 100, o p95 foi de 37,38 s. O cenário usa a mesma sessão e o mesmo grupo fictício; são requisições, e a espera na fila entra na latência medida.
 
-Proxy distribuiu 100 consultas entre duas instâncias (50/50), sem erro. Uma disputa de escrita pelas duas APIs manteve uma vencedora. Comparação curta: 4,61 req/s com uma versus 4,83 com duas; sem controle de aquecimento/CPU e sem repetição, não comprova ganho de escala. Ver comandos e resultados em `codigo/carga/README.md`.
+Em quatro rodadas com aquecimento, uma e duas instâncias entregaram entre 5,66 e 5,72 req/s, sem erros. O proxy dividiu igualmente as leituras entre duas APIs, e uma disputa de escrita pelas duas preservou uma reserva vencedora. A segunda instância não mostrou ganho de vazão nessa carga. CPU das APIs, p95 e p99 foram registrados nas [evidências de 24/11](evidencias-middleware/carga-2026-11-24/README.md).
 
 ## Para executar e apresentar
 
@@ -29,7 +29,7 @@ Seguir `documentos/roteiro-apresentacao-reservas.md`. Scripts na raiz de codigo 
 ## Pendências e limites para a equipe
 
 - Todos: revisar mudanças de seu domínio e reproduzir em outro ambiente. Login real e bancos funcionaram neste checkout; o provisionamento depende das configurações locais ignoradas.
-- Gabriel: investigar timeouts/pools e dependências antes de elevar concorrência; repetir medições com orçamento de conexões e métricas de CPU/backlog. O critério original de 100 simultâneas continua não atingido (T11).
+- Gabriel: reduzir a latência de cauda antes de ampliar carga. O cenário da T11 preservou a integridade e respondeu às 100 tentativas, mas ainda não estabelece capacidade para 1000 clientes ou desempenho de produção.
 - Yasmin: substituir validação institucional fictícia e decidir autenticação de produção, recuperação de senha, verificação de email e fim dos tokens estáticos.
 - Liah: validar gestão de salas e efeito de desativação nas reservas existentes. Roteiro atual confirmou consulta de salas ativas, não todos os fluxos administrativos de Salas.
 - Euderlan: revisar políticas de retirada antecipada/atraso. Gestão ainda indica consulta de chave indisponível; o estado real está na tela Chaves. Falha após criar bloqueio de cancelamento exige repetir o cancelamento, sem remover o bloqueio automaticamente.

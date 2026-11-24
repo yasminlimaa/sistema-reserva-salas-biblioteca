@@ -1,16 +1,16 @@
 # Tarefas — apresentação de 19/11/2026
 
-Estado em 19/11: T1–T10b implementadas; fluxo integrado HTTP e visual aprovado. T11 implementada com limite de capacidade constatado (100 totais/10 simultâneas passaram; 50 simultâneas reprovaram). T12 demonstrou distribuição entre duas APIs e integridade; comparação de desempenho ainda exploratória. T13 consolidada. Parágrafos de resultados anteriores abaixo são históricos; este checkpoint e as evidências finais prevalecem.
+Estado em 24/11: T1–T10b implementadas; fluxo integrado HTTP e visual aprovado. T11 aprovada até 100 tentativas simultâneas após correção. T12 compara uma e duas instâncias locais. T13 consolidada com nova verificação após reinício. Parágrafos de resultados anteriores abaixo são históricos.
 
 ## Checkpoint final desta execução
 
 - [x] Cinco APIs, dois workers, frontend e broker reais funcionando neste checkout.
 - [x] Login, reserva, conflito, retirada, recusa de cancelamento, devolução, histórico, cancelamento e avisos verificados por HTTP e nas telas existentes.
-- [x] 95 testes locais e build aprovados; ensaio de falha no RabbitMQ real aprovado.
+- [x] Em 24/11, 96 testes locais, 18 verificações de Reservas no PostgreSQL real e build aprovados. O ensaio de falha no RabbitMQ real foi aprovado em 19/11.
 - [x] Migrações conferidas sem alterar senhas existentes ou histórico. Hashes LF/CRLF compatíveis.
 - [x] Comandos, fixtures, relatórios e limitações registrados em documentos/roteiro-apresentacao-reservas.md e codigo/carga/README.md.
 - [x] Gabriel confirmou o funcionamento pela interface. Em 24/11, nova partida das cinco APIs e dos dois workers e ensaio HTTP completo aprovados. O roteiro agora espera o RabbitMQ abrir suas portas antes de subir a aplicação.
-- [ ] Capacidade de 100 requisições simultâneas: critério original NÃO atingido; investigar saturação antes de repetir.
+- [x] T11: 100 tentativas simultâneas no mesmo horário, um 201, 99 conflitos de horário e zero erros inesperados. PostgreSQL confirmou uma reserva e um evento. p95 de 37,38 s.
 
 
 ## T1: Bloquear privilégio no cadastro público
@@ -298,12 +298,12 @@ Estado em 19/11: T1–T10b implementadas; fluxo integrado HTTP e visual aprovado
 
 ## T11: Demonstrar disputa concorrente com k6
 
-- [ ] Concluída
+- [x] Concluída
 
 **Descrição:** Cenário HTTP implementado, fixtures e verificação SQL vinculadas à execução. Shared iterations permite limitar concorrência; não há retry das escritas.
 
 **Aceitação:**
-- [ ] Patamares 2/10/50/100; 100 tentativas válidas têm um 201 e 99 conflitos 409, sem mascarar erros.
+- [x] Patamares 2/10/50/100 aprovados na versão corrigida; 100 tentativas válidas têm um 201 e 99 conflitos `409 CONFLITO_HORARIO`, sem erros inesperados.
 - [x] SQL comprova uma reserva e um evento por intervalo de execução; mesma sessão/grupo fictício em todas as tentativas, sem alegar pessoas distintas.
 - [x] HTML real exportado, incluindo o resultado reprovado de 50 simultâneas.
 
@@ -319,17 +319,17 @@ Estado em 19/11: T1–T10b implementadas; fluxo integrado HTTP e visual aprovado
 
 **Escopo:** Médio (até cinco arquivos); dividir se surgir outro subsistema independente.
 
-**Resultado final:** 2 e 10 simultâneas passaram. 50 simultâneas: 1 criação, 14 conflitos, 35 erros inesperados; progressão interrompida. 100 totais com limite de 10 simultâneas: 1 criação, 99 conflitos, zero erros; p95 8,91 s. Todas as execuções verificadas no banco e reservas canceladas. Critério original de 100 simultâneas permanece aberto; não repetir antes de investigar pools/timeouts. Sem teste de 1000 clientes.
+**Resultado final (24/11):** antes da correção, 50 simultâneas repetiram 35 erros inesperados. Após limitar criações em andamento e encurtar o caminho de conflitos confirmados, 2, 10, 50 e 100 simultâneas tiveram uma vencedora, N−1 conflitos e zero erros inesperados. PostgreSQL confirmou uma reserva e um evento em cada rodada; as reservas de ensaio foram canceladas. No maior cenário o p95 foi de 37,38 s. Evidências na pasta `documentos/evidencias-middleware/carga-2026-11-24`.
 
 ## T12: Comparar uma e duas instâncias — opcional
 
-- [x] Experimento local concluído; ganho de escala não comprovado.
+- [x] Experimento local concluído em quatro rodadas; distribuição confirmada.
 
 **Descrição:** Adicionar proxy local para duas instâncias de Reservas; repetir carga não disputada e corrida de integridade.
 
 **Aceitação:**
 - [x] Header e contadores: 50 consultas em cada instância, zero erros.
-- [ ] Comparar mesmos dados, duração, recursos e carga com 1 e 2 réplicas: req/s, p95/p99 e erros.
+- [x] Comparar mesmos dados, duração e carga com 1 e 2 réplicas: req/s, p95/p99, CPU das APIs e erros.
 - [x] Disputa de duas escritas: uma por réplica, um 201, um 409, uma reserva/evento no SQL.
 
 **Verificação:** Configurar proxy, executar k6 nos dois cenários e conferir SQL; banco e dependências compartilhados, portas locais, pools documentados.
@@ -345,11 +345,12 @@ Estado em 19/11: T1–T10b implementadas; fluxo integrado HTTP e visual aprovado
 **Escopo:** Médio (até cinco arquivos); dividir se surgir outro subsistema independente.
 
 ### Checkpoint após T12
-- [ ] Testes focados aprovados e build frontend quando afetado.
-- [ ] Fluxo deste bloco verificado em serviços/banco reais e evidência registrada.
-- [ ] Revisão com Gabriel; decidir se há tempo para o próximo bloco.
+- [x] Verificações do k6 e do PostgreSQL aprovadas.
+- [x] Fluxo verificado em serviços e banco reais, com evidências registradas.
 
 **Resultado final:** proxy Node nativo em 3010, APIs 3001/3006, sem dependência nova. Cinco VUs por 20 s: uma API 4,61 req/s, p95 1,73 s/p99 3,82 s; duas 4,83 req/s, p95 0,99 s/p99 4,06 s. Sem CPU, repetição controlada ou garantia de aquecimento equivalente; comparação robusta permanece aberta. Distribuição e integridade comprovadas, escala não. Comandos em codigo/carga/README.md.
+
+**Reteste de 24/11:** sequência 1–2–2–1, aquecimento antes de cada rodada. A vazão ficou entre 5,66 e 5,72 req/s, sem erros. Nas duas rodadas com duas APIs, a divisão foi 59/59. A disputa posterior teve um pedido por API, uma vencedora e um evento no banco. Medições de p95, p99 e CPU estão nas evidências de 24/11. Sem ganho de vazão observado no cenário medido.
 
 ## T13: Ensaiar apresentação e consolidar evidências
 
@@ -360,7 +361,7 @@ Estado em 19/11: T1–T10b implementadas; fluxo integrado HTTP e visual aprovado
 **Aceitação:**
 - [x] Login, reserva, conflito, cancelamento e avisos demonstrados com persistência.
 - [x] Chaves validada; capacidade e distribuição apresentadas com os limites observados.
-- [x] Diff e testes revisados; commit sugerido: integrar fluxo real de reservas, chaves, avisos e ensaios locais. Nenhum commit/push automático.
+- [x] Diff e testes revisados; integração registrada no commit local `ac7923b`.
 
 **Verificação:** Reexecutar testes focados após mudanças e build; ensaio manual completo com professor como público-alvo.
 

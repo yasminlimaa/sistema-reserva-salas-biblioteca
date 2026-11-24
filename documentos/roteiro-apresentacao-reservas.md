@@ -1,4 +1,4 @@
-# Apresentação integrada — 19/11/2026
+# Apresentação integrada — atualização de 24/11/2026
 
 ## Preparação local
 
@@ -52,8 +52,10 @@ Painel: exchange reservas.eventos, fila notificacoes.reservas, bindings, conexõ
 
 ## Carga e duas instâncias
 
-Abrir os relatórios HTML em documentos/evidencias-middleware/carga-2026-11-19. Comandos para reproduzir em codigo/carga/README.md.
+Abra o [painel HTML de 100 tentativas simultâneas](evidencias-middleware/carga-2026-11-24/reteste-ajustado-100.html). Os comandos para reprodução estão no [guia de carga](../codigo/carga/README.md).
 
-Explicar com precisão: “Fizemos 100 requisições totais com até 10 simultâneas. Uma ganhou e 99 receberam conflito; o banco confirmou uma reserva e um evento. Com 50 simultâneas houve falhas, então encontramos um limite do ambiente atual. Também distribuímos consultas entre duas instâncias e verificamos uma única vencedora na escrita entre elas; a medição curta não prova ganho de escala.”
+“O primeiro teste de 50 tentativas simultâneas teve 35 erros. Depois do ajuste, enviamos 100 requisições simultâneas para a mesma sala. Uma criou a reserva e 99 receberam conflito de horário. O banco confirmou uma reserva e um evento de confirmação. O p95 foi de 37 segundos, então ainda temos trabalho para reduzir a espera.”
+
+“O proxy também dividiu as consultas igualmente entre duas instâncias. Uma e duas instâncias ficaram perto de 5,7 consultas por segundo no cenário de leitura. Na escrita, duas tentativas passaram por instâncias diferentes e só uma criou a reserva.”
 
 Não dizer 100 ou 1000 pessoas simultâneas, não esconder erros e não descrever a aplicação como pronta para produção. Dados fictícios, autenticação própria, pools pequenos e dependências/banco compartilhados fazem parte do escopo apresentado.

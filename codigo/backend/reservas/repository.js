@@ -24,6 +24,18 @@ export function createRepository(pool) {
     }
   }
 
+  async function ensureNoConflict(client, input) {
+    const { rows: conflicts } = await client.query(`
+      SELECT r.reserva_id FROM reservas.reservas r
+      WHERE r.status = 'confirmada' AND r.inicio < $3::timestamptz AND $2::timestamptz < r.fim
+        AND (r.sala_id = $1 OR EXISTS (
+          SELECT 1 FROM reservas.reserva_participantes p
+          WHERE p.reserva_id = r.reserva_id AND p.discente_id = ANY($4::uuid[])))
+      LIMIT 1
+    `, [input.sala_id, input.inicio, input.fim, input.participante_ids]);
+    if (conflicts.length) throw new ServiceError(409, 'CONFLITO_HORARIO', 'Sala ou participante já possui reserva nesse intervalo.');
+  }
+
   async function read(id, client = pool) {
     const { rows: [reservation] } = await client.query(`
       SELECT r.*, ARRAY(SELECT p.discente_id FROM reservas.reserva_participantes p
@@ -80,18 +92,12 @@ export function createRepository(pool) {
       `, [actor.perfil === 'funcionario', actor.id, roomId || null, limit, offset, data || null]);
       return rows;
     },
-    create(input, actorId, correlationId) {
+    async create(input, actorId, correlationId) {
+      // Conflito já confirmado pode ser recusado sem disputar locks. Ausência ainda exige revalidação.
+      await ensureNoConflict(pool, input);
       return transaction(async (client) => {
         await lockResources(client, input.sala_id, input.participante_ids);
-        const { rows: conflicts } = await client.query(`
-          SELECT r.reserva_id FROM reservas.reservas r
-          WHERE r.status = 'confirmada' AND r.inicio < $3::timestamptz AND $2::timestamptz < r.fim
-            AND (r.sala_id = $1 OR EXISTS (
-              SELECT 1 FROM reservas.reserva_participantes p
-              WHERE p.reserva_id = r.reserva_id AND p.discente_id = ANY($4::uuid[])))
-          LIMIT 1
-        `, [input.sala_id, input.inicio, input.fim, input.participante_ids]);
-        if (conflicts.length) throw new ServiceError(409, 'CONFLITO_HORARIO', 'Sala ou participante já possui reserva nesse intervalo.');
+        await ensureNoConflict(client, input);
         const id = randomUUID();
         await client.query(`INSERT INTO reservas.reservas
           (reserva_id, sala_id, responsavel_id, inicio, fim) VALUES ($1, $2, $3, $4, $5)`,

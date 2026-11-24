@@ -52,3 +52,7 @@ Gabriel autorizou iniciar as tarefas incrementalmente após a revisão. Dúvidas
 ## Encerramento do ensaio de 19/11
 
 Fluxo integrado real e visual aprovado; iniciar e verificar pelos scripts codigo/iniciar-local.mjs e codigo/verificar-apresentacao.mjs. T11 encontrou limite: 50 simultâneas reprovaram; 100 totais/10 simultâneas passaram. T12 mostrou distribuição entre duas APIs e integridade, sem provar escala. T13 consolidada. Critérios de capacidade original e medição de recursos continuam explícitos em todo.md; não ampliar carga sem resolver a saturação. Relatórios exportados e roteiro atualizados.
+
+## Reteste de 24/11
+
+T11 aprovada nos quatro patamares, até 100 tentativas simultâneas. A espera na fila de criações mantém a integridade mas leva o p95 a 37,38 s no maior patamar. O roteiro de partida aguarda o RabbitMQ e foi validado pelo ensaio HTTP. Os resultados atualizados e o desenho da comparação de réplicas estão no guia de carga e no checklist.

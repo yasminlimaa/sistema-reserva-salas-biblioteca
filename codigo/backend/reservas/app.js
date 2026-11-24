@@ -12,6 +12,31 @@ export function buildApp({ pool, directory, logger = false }) {
     ajv: { customOptions: { removeAdditional: false } },
   });
   const repository = createRepository(pool);
+  const waiting = [];
+  let creating = 0;
+
+  function releaseCreation() {
+    if (waiting.length) waiting.shift()();
+    else creating--;
+  }
+
+  async function admitCreation() {
+    // O pool remoto tem duas conexões por serviço. Limite o trabalho antes da autenticação.
+    if (creating < 8) {
+      creating++;
+    } else {
+      if (waiting.length >= 100) throw new ServiceError(503, 'RESERVAS_OCUPADO', 'Muitas reservas em andamento. Tente novamente.');
+      await new Promise((resolve, reject) => {
+        const next = () => { clearTimeout(timer); resolve(); };
+        const timer = setTimeout(() => {
+          waiting.splice(waiting.indexOf(next), 1);
+          reject(new ServiceError(503, 'RESERVAS_OCUPADO', 'A espera para criar a reserva excedeu o limite. Tente novamente.'));
+        }, 70_000);
+        waiting.push(next);
+      });
+    }
+    return releaseCreation;
+  }
 
   app.setErrorHandler((error, request, reply) => {
     if (error.validation) {
@@ -37,6 +62,35 @@ export function buildApp({ pool, directory, logger = false }) {
     catch { return reply.code(503).send({ status: 'indisponivel' }); }
   });
 
+  app.post('/reservas', {
+    schema: { body: {
+      type: 'object', additionalProperties: false,
+      required: ['sala_id', 'inicio', 'fim', 'participante_ids'],
+      properties: {
+        sala_id: uuid, inicio: { type: 'string', format: 'date-time' },
+        fim: { type: 'string', format: 'date-time' },
+        participante_ids: { type: 'array', minItems: 3, uniqueItems: true, items: uuid },
+      },
+    } },
+  }, async (request, reply) => {
+    const release = await admitCreation();
+    try {
+      if (reply.raw.destroyed) return reply.hijack();
+      const actor = await directory.authenticate(request.headers.authorization);
+      if (actor.perfil !== 'discente') throw new ServiceError(403, 'PERFIL_INVALIDO', 'A criação deve ser feita pelo discente responsável.');
+      const input = { ...request.body, sala_id: request.body.sala_id.toLowerCase(),
+        participante_ids: request.body.participante_ids.map((id) => id.toLowerCase()) };
+      validateInterval(input.inicio, input.fim);
+      validateParticipants(input.participante_ids, actor.id);
+      await directory.validateRoom(input.sala_id, request.headers.authorization);
+      await directory.validateStudents(input.participante_ids, request.headers.authorization);
+      const reservation = await repository.create(input, actor.id, request.id);
+      return reply.code(201).header('location', `/reservas/${reservation.reserva_id}`).send(reservation);
+    } finally {
+      release();
+    }
+  });
+
   app.register(async (authenticated) => {
     authenticated.addHook('preHandler', async (request) => {
       request.actor = await directory.authenticate(request.headers.authorization);
@@ -57,28 +111,6 @@ export function buildApp({ pool, directory, logger = false }) {
       await directory.validateRoom(sala_id.toLowerCase(), request.headers.authorization);
       return { sala_id, inicio, fim, disponivel: await repository.available(sala_id, inicio, fim),
         aviso: 'Consulta de sala não garante criação nem valida conflitos dos participantes.' };
-    });
-
-    authenticated.post('/reservas', {
-      schema: { body: {
-        type: 'object', additionalProperties: false,
-        required: ['sala_id', 'inicio', 'fim', 'participante_ids'],
-        properties: {
-          sala_id: uuid, inicio: { type: 'string', format: 'date-time' },
-          fim: { type: 'string', format: 'date-time' },
-          participante_ids: { type: 'array', minItems: 3, uniqueItems: true, items: uuid },
-        },
-      } },
-    }, async (request, reply) => {
-      if (request.actor.perfil !== 'discente') throw new ServiceError(403, 'PERFIL_INVALIDO', 'A criação deve ser feita pelo discente responsável.');
-      const input = { ...request.body, sala_id: request.body.sala_id.toLowerCase(),
-        participante_ids: request.body.participante_ids.map((id) => id.toLowerCase()) };
-      validateInterval(input.inicio, input.fim);
-      validateParticipants(input.participante_ids, request.actor.id);
-      await directory.validateRoom(input.sala_id, request.headers.authorization);
-      await directory.validateStudents(input.participante_ids, request.headers.authorization);
-      const reservation = await repository.create(input, request.actor.id, request.id);
-      return reply.code(201).header('location', `/reservas/${reservation.reserva_id}`).send(reservation);
     });
 
     // Grade de ocupação de todas as salas em uma data (atende Disponibilidade.jsx sem expor participantes).

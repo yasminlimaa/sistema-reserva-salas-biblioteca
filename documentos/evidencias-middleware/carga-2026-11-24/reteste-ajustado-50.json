@@ -1,0 +1,159 @@
+{
+    "metrics": {
+        "iterations": {
+            "count": 50,
+            "rate": 2.4402803498060845
+        },
+        "http_req_receiving": {
+            "avg": 0.25082916,
+            "min": 0.073583,
+            "med": 0.1797705,
+            "max": 1.599083,
+            "p(95)": 0.5697482499999996,
+            "p(99)": 1.1376254999999995
+        },
+        "http_req_failed": {
+            "passes": 0,
+            "fails": 50,
+            "value": 0
+        },
+        "checks": {
+            "passes": 50,
+            "fails": 0,
+            "thresholds": {
+                "rate==1": false
+            },
+            "value": 1
+        },
+        "inesperados": {
+            "count": 0,
+            "rate": 0,
+            "thresholds": {
+                "count==0": false
+            }
+        },
+        "http_req_waiting": {
+            "max": 20472.003093,
+            "p(95)": 20216.7849789,
+            "p(99)": 20471.814708579997,
+            "avg": 13650.0201141,
+            "min": 4691.495127,
+            "med": 13528.553319
+        },
+        "instancia_3001": {
+            "rate": 0,
+            "count": 0
+        },
+        "data_received": {
+            "count": 16998,
+            "rate": 829.5977077200764
+        },
+        "reservas_criadas": {
+            "count": 1,
+            "rate": 0.048805606996121687,
+            "thresholds": {
+                "count==1": false
+            }
+        },
+        "data_sent": {
+            "rate": 1190.856810705369,
+            "count": 24400
+        },
+        "http_req_blocked": {
+            "max": 15.657375,
+            "p(95)": 15.40569605,
+            "p(99)": 15.56545884,
+            "avg": 13.255374959999997,
+            "min": 6.655,
+            "med": 13.683354
+        },
+        "iteration_duration": {
+            "p(95)": 20232.69478645,
+            "p(99)": 20488.33780125,
+            "avg": 13664.081069840002,
+            "min": 4699.752127,
+            "med": 13542.928444500001,
+            "max": 20488.52051
+        },
+        "conflitos": {
+            "rate": 2.3914747428099625,
+            "count": 49,
+            "thresholds": {
+                "count==49": false
+            }
+        },
+        "http_req_duration": {
+            "med": 13528.748152,
+            "max": 20472.346551,
+            "p(95)": 20216.9802475,
+            "p(99)": 20472.17860399,
+            "avg": 13650.32650646,
+            "min": 4692.066252
+        },
+        "http_req_connecting": {
+            "med": 9.219646000000001,
+            "max": 11.066375,
+            "p(95)": 10.79666875,
+            "p(99)": 10.94320125,
+            "avg": 8.822768459999999,
+            "min": 2.426792
+        },
+        "http_req_tls_handshaking": {
+            "p(99)": 0,
+            "avg": 0,
+            "min": 0,
+            "med": 0,
+            "max": 0,
+            "p(95)": 0
+        },
+        "http_reqs": {
+            "count": 50,
+            "rate": 2.4402803498060845
+        },
+        "vus": {
+            "value": 5,
+            "min": 5,
+            "max": 50
+        },
+        "http_req_duration{expected_response:true}": {
+            "avg": 13650.32650646,
+            "min": 4692.066252,
+            "med": 13528.748152,
+            "max": 20472.346551,
+            "p(95)": 20216.9802475,
+            "p(99)": 20472.17860399
+        },
+        "vus_max": {
+            "value": 50,
+            "min": 50,
+            "max": 50
+        },
+        "http_req_sending": {
+            "med": 0.032479,
+            "max": 0.443833,
+            "p(95)": 0.15099999999999977,
+            "p(99)": 0.3794592499999999,
+            "avg": 0.055563199999999986,
+            "min": 0.009666
+        },
+        "instancia_3006": {
+            "count": 0,
+            "rate": 0
+        }
+    },
+    "root_group": {
+        "name": "",
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e",
+        "groups": {},
+        "checks": {
+                "criação ou conflito esperado": {
+                    "name": "criação ou conflito esperado",
+                    "path": "::criação ou conflito esperado",
+                    "id": "034c4f9cd7413e11ad20eec4f6f574b6",
+                    "passes": 50,
+                    "fails": 0
+                }
+            }
+    }
+}

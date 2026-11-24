@@ -182,7 +182,7 @@ test('API com PostgreSQL real e credencial própria', async (t) => {
 
   await t.test('falha ao registrar outbox desfaz também reserva e participantes', async () => {
     let capturedId;
-    const faultyPool = { async connect() {
+    const faultyPool = { query: runtime.query.bind(runtime), async connect() {
       const client = await runtime.connect();
       return {
         query(sql, values) {

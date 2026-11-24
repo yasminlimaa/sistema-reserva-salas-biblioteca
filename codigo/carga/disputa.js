@@ -8,7 +8,12 @@ export const options={scenarios:{disputa:{executor:'shared-iterations',vus:Numbe
 http.setResponseCallback(http.expectedStatuses(201,409));
 export default function(){
  const r=http.post(`${__ENV.BASE_URL||'http://host.docker.internal:3001'}/reservas`,JSON.stringify(input.body),{headers:{Authorization:`Bearer ${input.token}`,'Content-Type':'application/json'},timeout:'80s'});
+ let conflict=false;
+ if(r.status===409){
+  try{conflict=r.json('codigo')==='CONFLITO_HORARIO';}catch{/* Resposta fora do contrato conta como inesperada. */}
+ }
+ const expected=r.status===201||conflict;
  first.add(r.headers['X-Reservas-Instancia']==='3001'?1:0);second.add(r.headers['X-Reservas-Instancia']==='3006'?1:0);
- wins.add(r.status===201?1:0);conflicts.add(r.status===409?1:0);unexpected.add([201,409].includes(r.status)?0:1);
- check(r,{'criação ou conflito esperado':r=>[201,409].includes(r.status)});
+ wins.add(r.status===201?1:0);conflicts.add(conflict?1:0);unexpected.add(expected?0:1);
+ check(expected,{'criação ou conflito esperado':value=>value});
 }
