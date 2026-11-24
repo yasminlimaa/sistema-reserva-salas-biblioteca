@@ -30,3 +30,7 @@ Para preparar o banco de desenvolvimento:
 
 - `../../../documentos/contrato-salas.md`: rotas, payloads JSON, códigos de erro e contrato de integração entre Salas e Reservas.
 
+
+## Execução conjunta dos serviços
+
+Pré-requisitos, comandos e estado verificado nesta máquina: [evidências da integração](../../../documentos/evidencias-integracao-2026-11-19.md). Use a credencial restrita própria em `.env.app`; não redefina uma role ativa para configurar outra máquina.

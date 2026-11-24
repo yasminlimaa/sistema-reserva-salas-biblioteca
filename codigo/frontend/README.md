@@ -62,3 +62,17 @@ Ficam em `src/lib/perfis.js` (por tipo de usuário) e `src/lib/validators.js`:
 - Discente: e-mail `@discente.ufma.br`, matrícula de 8 a 15 dígitos, campo Curso.
 - Funcionário: e-mail `@ufma.br`, matrícula SIAPE de 7 dígitos, campo Setor. Sem consulta automática de matrícula.
 - Senha mínima de 8 caracteres e aceite das regras de uso, para os dois.
+
+## Integração dos três serviços
+
+Para o fluxo real, configure `.env.local` com `VITE_AUTH_PROVIDER=api` e `VITE_DISPONIBILIDADE_PROVIDER=api`; reinicie o Vite. As URLs padrão são `/api/usuarios`, `/api/salas` e `/api/reservas`. Preparação e pendências: [evidências da integração](../../documentos/evidencias-integracao-2026-11-19.md).
+
+## Avisos persistidos
+
+O modo API usa `VITE_NOTIFICACOES_API_URL=/api/notificacoes` (padrão), com proxy local em `NOTIFICACOES_API_PROXY_TARGET=http://127.0.0.1:3005`. Execute a API de Notificações (`npm start`) e o consumidor (`npm run worker`) em terminais distintos dentro de codigo/backend/notificacoes, com Node 24 e seus arquivos de ambiente preparados; execute também o worker de Reservas para publicar a outbox. Reinicie Vite após mudar a configuração do proxy.
+
+O início exibe os três avisos mais recentes do usuário autenticado e o menu mostra o total não lido. Clique em **Atualizar avisos** depois de o consumidor processar um evento. Marcar um aviso como lido atualiza lista e contador; a lista também é consultada ao mudar de página. Não há polling nem envio de email nesta etapa.
+
+## Tela de Chaves
+
+No modo API, utiliza VITE_CHAVES_API_URL=/api/chaves, encaminhada em desenvolvimento a CHAVES_API_PROXY_TARGET=http://127.0.0.1:3004. Execute `npm start` em codigo/backend/chaves com Node 24 e ambiente preparado; o serviço consulta Reservas, Salas e Usuários. A tela usa a sessão do funcionário para listar, registrar retirada/devolução e abrir histórico real. Atualiza ao selecionar data, após movimentação e a cada minuto. Recusas e falhas são exibidas; nenhuma permissão vem do localStorage. Falta ensaio conjunto com login real (T2). Regra de bloqueio do cancelamento com chave retirada foi aprovada, mas ainda depende da T10b.

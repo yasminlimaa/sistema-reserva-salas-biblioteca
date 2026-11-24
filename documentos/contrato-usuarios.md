@@ -20,7 +20,7 @@ Base: `http://127.0.0.1:3003`. Backend JavaScript/Node 24, Fastify e PostgreSQL 
 | `GET /health` | Pública | Indica processo ativo e modo demo |
 | `GET /ready` | Pública | Verifica acesso ao PostgreSQL (`503` se indisponível) |
 | `GET /matriculas/:numero` | Pública | Verifica se a matrícula de discente (8 a 15 dígitos) está ativa e retorna `{ numero, ativa, curso }` |
-| `POST /auth/cadastro` | Pública | Cadastra `discente` (`@discente.ufma.br`) ou `funcionario` (`@ufma.br`, SIAPE 7 dígitos); retorna `201` com `{ usuario, token, precisaConfirmarEmail }` |
+| `POST /auth/cadastro` | Pública | Cadastra somente `discente` (`@discente.ufma.br`); retorna `201` com `{ usuario, token, precisaConfirmarEmail }`. Perfil `funcionario` retorna `403 CADASTRO_RESTRITO`; envio de `usuario_id` retorna `400` |
 | `POST /auth/login` | Pública | Autentica por `{ perfil, email, senha }` e retorna `{ usuario, token }` |
 | `POST /auth/logout` | Sessão | Revoga o token de sessão atual e responde `204` |
 | `GET /auth/me` | Discente ou Funcionário | Resolve a identidade verificada `{ id, usuario_id, nome, email, matricula, unidade, perfil, ativo }` |
@@ -28,3 +28,5 @@ Base: `http://127.0.0.1:3003`. Backend JavaScript/Node 24, Fastify e PostgreSQL 
 | `POST /discentes/validacao` | Discente, Funcionário ou serviço | Valida lista `discente_ids` (todos devem existir, estar ativos e ter perfil `discente`) |
 | `GET /usuarios/:id` | Discente, Funcionário ou serviço | Retorna os dados públicos do usuário por UUID |
 
+
+O UUID de cadastro é sempre gerado pelo servidor. Funcionários devem ser provisionados administrativamente; não há endpoint público para criar ou promover esse perfil. Contas de funcionários já existentes continuam podendo fazer login. Esta alteração não audita nem revoga contas previamente criadas.

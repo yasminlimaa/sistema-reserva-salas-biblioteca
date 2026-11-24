@@ -37,6 +37,9 @@ export function normalizeRegistrationInput(body) {
   if (perfil !== 'discente' && perfil !== 'funcionario') {
     throw new ServiceError(400, 'PERFIL_INVALIDO', 'O perfil deve ser discente ou funcionario.');
   }
+  if (perfil === 'funcionario') {
+    throw new ServiceError(403, 'CADASTRO_RESTRITO', 'O cadastro de funcionários é realizado pela administração da biblioteca.');
+  }
 
   const nome = typeof body.nome === 'string' ? body.nome.trim() : '';
   if (nome.length < 3 || nome.length > 120) {
@@ -44,11 +47,8 @@ export function normalizeRegistrationInput(body) {
   }
 
   const matricula = typeof body.matricula === 'string' ? body.matricula.replace(/\D/g, '') : '';
-  if (perfil === 'discente' && !/^\d{8,15}$/.test(matricula)) {
+  if (!/^\d{8,15}$/.test(matricula)) {
     throw new ServiceError(400, 'MATRICULA_INVALIDA', 'A matrícula de discente deve conter de 8 a 15 números.');
-  }
-  if (perfil === 'funcionario' && !/^\d{7}$/.test(matricula)) {
-    throw new ServiceError(400, 'MATRICULA_INVALIDA', 'A matrícula SIAPE de funcionário deve conter 7 números.');
   }
 
   const unidade = typeof body.unidade === 'string' ? body.unidade.trim() : '';
@@ -56,12 +56,12 @@ export function normalizeRegistrationInput(body) {
     throw new ServiceError(
       400,
       'UNIDADE_INVALIDA',
-      perfil === 'discente' ? 'Informe seu curso.' : 'Informe seu setor.',
+      'Informe seu curso.',
     );
   }
 
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
-  const dominioEsperado = perfil === 'discente' ? '@discente.ufma.br' : '@ufma.br';
+  const dominioEsperado = '@discente.ufma.br';
   if (!EMAIL_RE.test(email) || !email.endsWith(dominioEsperado)) {
     throw new ServiceError(400, 'EMAIL_INVALIDO', `Use seu e-mail institucional (${dominioEsperado}).`);
   }
@@ -77,7 +77,6 @@ export function normalizeRegistrationInput(body) {
   }
 
   return {
-    usuario_id: body.usuario_id ? body.usuario_id.toLowerCase() : null,
     perfil,
     nome,
     matricula,

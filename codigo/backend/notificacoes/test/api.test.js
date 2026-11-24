@@ -117,9 +117,11 @@ test('consumidor AMQP persiste aviso, deduplica event_id repetido, dá ACK após
   const nacked = [];
   const quarantined = [];
   const channel = {
+    on() {},
+    off() {},
     ack(msg) { acked.push(msg); },
     nack(msg, all, requeue) { nacked.push({ msg, all, requeue }); },
-    sendToQueue(queue, content, options) { quarantined.push({ queue, content, options }); },
+    sendToQueue(queue, content, options, confirm) { quarantined.push({ queue, content, options }); confirm(); return true; },
   };
 
   const eventId = randomUUID();
@@ -212,3 +214,41 @@ test('consumidor AMQP persiste aviso, deduplica event_id repetido, dá ACK após
   assert.equal(countAfter.json().nao_lidos, 0);
 });
 
+
+
+test('sessões de Usuários são verificadas a cada chamada sem fallback em falha', async (t) => {
+  let resposta = () => Response.json({ id: students[0].id, usuario_id: students[0].id, perfil: 'discente', ativo: true });
+  let chamadas = 0;
+  const directory = createDemoAdapter({ ...env, USUARIOS_API_URL: 'http://usuarios.local/' }, {
+    fetchImpl: async (url, opcoes) => {
+      chamadas++;
+      assert.equal(url, 'http://usuarios.local/auth/me');
+      assert.equal(opcoes.headers.authorization, 'Bearer sessao-real');
+      assert.ok(opcoes.signal instanceof AbortSignal);
+      return resposta();
+    },
+  });
+  const pool = createMemoryPool();
+  const app = buildApp({ pool, directory });
+  t.after(() => app.close());
+  const headers = { authorization: 'Bearer sessao-real' };
+  const consultar = () => app.inject({ method: 'GET', url: '/avisos', headers });
+  assert.equal((await consultar()).statusCode, 200);
+  for (const status of [401, 403, 500]) {
+    resposta = () => Response.json({}, { status });
+    assert.equal((await consultar()).statusCode, status === 500 ? 503 : status);
+  }
+  for (const identidade of [null, { id: students[0].id, usuario_id: students[0].id, perfil: 'discente', ativo: false },
+    { id: students[0].id, usuario_id: 'outro', perfil: 'funcionario', ativo: true }]) {
+    resposta = () => Response.json(identidade);
+    assert.equal((await consultar()).statusCode, 503);
+  }
+  resposta = () => new Response('JSON inválido');
+  assert.equal((await consultar()).statusCode, 503);
+  resposta = () => { throw new Error('ECONNREFUSED'); };
+  assert.equal((await consultar()).statusCode, 503);
+  const antes = chamadas;
+  assert.equal((await app.inject({ method: 'GET', url: '/avisos' })).statusCode, 401);
+  assert.equal(chamadas, antes);
+  assert.equal((await createDemoAdapter(env).authenticate(`Bearer ${env.DEMO_TOKEN_DISCENTE_A}`)).id, students[0].id);
+});

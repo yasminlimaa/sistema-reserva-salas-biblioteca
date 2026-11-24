@@ -90,3 +90,9 @@ O objeto directory injetado em buildApp possui:
 - catalog: usado exclusivamente pela rota fictícia /demo/catalogo; deve ser removida ao integrar dados reais.
 
 Os endpoints HTTP de Usuários e Salas ainda precisam ser acordados com Yasmin e Liah. Reservas continua sendo a autoridade dos conflitos e da disponibilidade. Não autorizar funcionário por user_metadata editável ou por perfil enviado pelo navegador. Na integração real, dependências devem ter timeout e falhar explicitamente com 503, sem fallback fictício silencioso.
+
+## Cancelamento com coordenação de Chaves
+
+Antes de modificar uma reserva confirmada, cancelamento verifica responsável/funcionário e pede bloqueio persistente ao serviço de Chaves, usando credencial exclusiva de serviço. Sem configuração, com falha de rede ou resposta inconsistente: 503, sem cancelar. Chave retirada: 409 CHAVE_NAO_DEVOLVIDA. Após devolução, repetir cancelamento é permitido. Reserva já cancelada retorna o registro idempotentemente.
+
+Depois de Chaves confirmar o bloqueio, Reservas grava cancelamento e outbox na transação existente. Se perder a resposta ou falhar antes do commit, a reserva pode permanecer confirmada, porém a retirada fica bloqueada. Repetir o cancelamento conclui a operação; nunca remover o bloqueio nem expirá-lo automaticamente, pois permitiria retirada com snapshot antigo. Não há cancelamento de uma solicitação de cancelamento nesta etapa. Falhas técnicas não são tratadas como chave disponível.

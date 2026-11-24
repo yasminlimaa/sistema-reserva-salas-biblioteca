@@ -84,7 +84,7 @@ export function buildApp({ pool, directory, logger = false }) {
     },
   }, async (request) => directory.lookupEnrollment(request.params.numero));
 
-  // RF01: Cadastro de discente ou funcionário (usado pela tela CadastroForm.jsx -> POST /auth/cadastro).
+  // RF01: Cadastro público de discente; funcionários são provisionados administrativamente.
   app.post('/auth/cadastro', {
     schema: {
       body: {
@@ -92,7 +92,6 @@ export function buildApp({ pool, directory, logger = false }) {
         additionalProperties: false,
         required: ['perfil', 'nome', 'matricula', 'unidade', 'email', 'senha'],
         properties: {
-          usuario_id: uuid,
           perfil: { type: 'string', enum: ['discente', 'funcionario'] },
           nome: { type: 'string', minLength: 1, maxLength: 120 },
           matricula: { type: 'string', minLength: 1, maxLength: 30 },

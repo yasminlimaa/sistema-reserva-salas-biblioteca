@@ -6,6 +6,8 @@ Desktop.ini
 
 # Dependências instaladas e arquivos gerados
 node_modules/
+codigo/.logs-local/
+codigo/.carga-local/
 dist/
 build/
 coverage/

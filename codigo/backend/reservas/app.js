@@ -122,7 +122,7 @@ export function buildApp({ pool, directory, logger = false }) {
     });
 
     authenticated.post('/reservas/:id/cancelamento', { schema: { params } }, async (request) =>
-      repository.cancel(request.params.id, request.actor, request.id));
+      repository.cancel(request.params.id.toLowerCase(), request.actor, request.id, directory.blockCancellation));
   });
 
   return app;

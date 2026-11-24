@@ -1,5 +1,5 @@
 import Fastify from 'fastify';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { createRepository } from './repository.js';
 import {
   ServiceError,
@@ -24,7 +24,7 @@ function ensureEmployee(actor, message) {
   }
 }
 
-export function buildApp({ pool, directory, logger = false }) {
+export function buildApp({ pool, directory, logger = false, serviceToken = process.env.CHAVES_SERVICE_TOKEN }) {
   const app = Fastify({
     logger,
     bodyLimit: 16_384,
@@ -32,6 +32,16 @@ export function buildApp({ pool, directory, logger = false }) {
     ajv: { customOptions: { removeAdditional: false } },
   });
   const repository = createRepository(pool);
+
+  app.post('/interno/reservas/:id/bloqueio-cancelamento', {
+    schema: { params },
+    preHandler: async (request) => {
+      if (!serviceToken || serviceToken.length < 32) throw new ServiceError(503, 'COORDENACAO_INDISPONIVEL', 'Coordenação de cancelamento não configurada.');
+      const token = Buffer.from((/^Bearer (\S+)$/.exec(request.headers.authorization || '') || [])[1] || '');
+      const expected = Buffer.from(serviceToken);
+      if (token.length !== expected.length || !timingSafeEqual(token, expected)) throw new ServiceError(401, 'NAO_AUTORIZADO', 'Credencial de serviço inválida.');
+    },
+  }, request => repository.blockCancellation(request.params.id.toLowerCase()));
 
   app.setErrorHandler((error, request, reply) => {
     if (error.validation) {
@@ -156,9 +166,12 @@ export function buildApp({ pool, directory, logger = false }) {
       const { deliveries, movementsByReservation } = await repository.listDeliveriesForReservations(reservationIds);
       const now = new Date();
 
-      const items = await Promise.all(rooms.map(async (sala) => {
+      const entries = rooms.flatMap((sala) => {
+        const reservas = reservations.filter(r => r.sala_id === (sala.sala_id || sala.id));
+        return (reservas.length ? reservas : [null]).map(reserva => ({ sala, reserva }));
+      });
+      const items = await Promise.all(entries.map(async ({ sala, reserva }) => {
         const roomId = sala.sala_id || sala.id;
-        const reserva = reservations.find((r) => r.sala_id === roomId);
 
         if (reserva) {
           const delivery = deliveries.get(reserva.reserva_id) || null;
@@ -222,11 +235,13 @@ export function buildApp({ pool, directory, logger = false }) {
             || item.sala.toLowerCase().includes(termoBusca))
         : items;
 
+      const held = new Set(items.filter(c => c.status === 'retirada' || c.status === 'atrasada').map(c => c.salaId));
+      const late = new Set(items.filter(c => c.status === 'atrasada').map(c => c.salaId));
       const resumo = {
-        na_recepcao: items.filter((c) => c.status === 'na-recepcao' || c.status === 'devolvida').length,
-        retiradas: items.filter((c) => c.status === 'retirada').length,
-        atrasadas: items.filter((c) => c.status === 'atrasada').length,
-        reservas_dia: items.filter((c) => c.temReserva).length,
+        na_recepcao: rooms.length - held.size,
+        retiradas: held.size - late.size,
+        atrasadas: late.size,
+        reservas_dia: items.filter(c => c.temReserva).length,
       };
 
       return { data: dataAlvo, resumo, chaves: chavesFiltradas };

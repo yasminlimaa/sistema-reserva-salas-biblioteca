@@ -7,7 +7,7 @@ import Disponibilidade from './pages/Disponibilidade.jsx'
 import Participantes from './pages/Participantes.jsx'
 import MinhasReservas from './pages/MinhasReservas.jsx'
 import { authService } from './services/auth/index.js'
-import { contarAvisosNaoLidos } from './services/reservas/index.js'
+import { avisosProvider } from './services/avisos/index.js'
 import './layout.css'
 import ServicoChaves from './pages/ServicoChaves.jsx'
 import GestaoReservas from './pages/GestaoReservas.jsx'
@@ -21,13 +21,26 @@ export default function App() {
   const [perfilCadastro, setPerfilCadastro] = useState('discente')
   const [pagina, setPagina] = useState('inicio')
   const [naoLidos, setNaoLidos] = useState(0)
+  const [avisos, setAvisos] = useState(null)
+  const [erroAvisos, setErroAvisos] = useState('')
+  const [consultaAvisos, setConsultaAvisos] = useState(0)
   const [rascunhoReserva, setRascunhoReserva] = useState(null)
   const [mensagemSucesso, setMensagemSucesso] = useState('')
 
   useEffect(() => {
+    setNaoLidos(0)
+    setAvisos(null)
+    setErroAvisos('')
     if (!usuario) return
-    contarAvisosNaoLidos(usuario.id).then(setNaoLidos)
-  }, [usuario, pagina])
+    const controller = new AbortController()
+    let ativa = true
+    avisosProvider.consultar({ usuario, token, sinal: controller.signal }).then((resultado) => {
+      if (ativa) { setAvisos(resultado.avisos); setNaoLidos(resultado.naoLidos) }
+    }).catch((err) => {
+      if (ativa && err?.name !== 'AbortError') setErroAvisos(err.message || 'Não foi possível carregar os avisos.')
+    })
+    return () => { ativa = false; controller.abort() }
+  }, [usuario, token, pagina, consultaAvisos])
 
   function iniciarSessao(resultado) {
     if (!resultado?.usuario) throw new Error('Não foi possível iniciar uma sessão sem usuário.')
@@ -90,9 +103,9 @@ export default function App() {
           {pagina === 'minhas' && <MinhasReservas usuario={usuario} token={token} irPara={setPagina} />}
 
           {/* Renderiza o Serviço de Chaves */}
-          {pagina === 'chaves' && <ServicoChaves usuario={usuario} />}
+          {pagina === 'chaves' && <ServicoChaves usuario={usuario} token={token} />}
 
-          {pagina === 'gestao' && <GestaoReservas usuario={usuario} />}
+          {pagina === 'gestao' && <GestaoReservas usuario={usuario} token={token} />}
 
           {/*Adicionado 'pagina !== "chaves"' para evitar sobreposição */}
           {pagina !== 'disponibilidade' && 
@@ -102,6 +115,10 @@ export default function App() {
            pagina !== 'gestao' && (
             <Inicio
               usuario={usuario}
+              token={token}
+              avisos={avisos}
+              erroAvisos={erroAvisos}
+              atualizarAvisos={() => setConsultaAvisos((n) => n + 1)}
               irPara={(destino) => {
                 setMensagemSucesso('')
                 setPagina(destino)

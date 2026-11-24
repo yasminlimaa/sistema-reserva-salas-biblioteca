@@ -78,7 +78,7 @@ test('integração em memória autentica e revoga a mesma sessão entre Usuário
   };
   usuarios = buildUsuarios({ pool: usuariosPool([...students, employee]), directory: createUsuariosDemo(env) });
   salas = buildSalas({ pool: salasPool(initialRooms), directory: createSalasDemo({ ...env, USUARIOS_API_URL: 'http://usuarios.local', RESERVAS_API_URL: 'http://reservas.local' }, { fetchImpl: fetchBetweenApps }) });
-  reservas = buildReservas({ pool: reservasPool(), directory: createReservasDemo({ ...env, USUARIOS_API_URL: 'http://usuarios.local', SALAS_API_URL: 'http://salas.local' }, { fetchImpl: fetchBetweenApps }) });
+  reservas = buildReservas({ pool: reservasPool(), directory: { ...createReservasDemo({ ...env, USUARIOS_API_URL: 'http://usuarios.local', SALAS_API_URL: 'http://salas.local' }, { fetchImpl: fetchBetweenApps }), blockCancellation: async () => {} } });
   t.after(async () => { await usuarios.close(); await salas.close(); await reservas.close(); });
 
   const login = await usuarios.inject({ method: 'POST', url: '/auth/login', payload: { perfil: 'discente', email: students[0].email, senha: 'senha12345' } });

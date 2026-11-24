@@ -1,0 +1,16 @@
+import {readFile,writeFile,mkdir} from 'node:fs/promises';
+import {parseEnv} from 'node:util';
+import {dirname,resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
+const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
+const cfg=parseEnv(await readFile(resolve(root,'.env.apresentacao'),'utf8'));
+const count=Number(process.argv[2]||2);
+if(![2,10,50,100].includes(count))throw new Error('Use 2, 10, 50 ou 100 requisições');
+const response=await fetch('http://127.0.0.1:3003/auth/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({perfil:'discente',email:cfg.EMAIL_A,senha:cfg.SENHA})});
+if(!response.ok)throw new Error('Login da carga recusado');
+const {token}=await response.json();
+const start=new Date(Date.UTC(2088,0,1)+Math.floor(Math.random()*1000000)*60000);
+const data={count,token,body:{sala_id:cfg.SALA_ID,inicio:start.toISOString(),fim:new Date(+start+3600000).toISOString(),participante_ids:['A','B','C'].map(k=>cfg[`ID_${k}`])}};
+await mkdir(resolve(root,'.carga-local'),{recursive:true});
+await writeFile(resolve(root,'.carga-local/entrada.json'),JSON.stringify(data),{mode:0o600});
+console.log(`${count} requisições com a mesma sessão/grupo (não são ${count} pessoas distintas). Intervalo isolado preparado.`);

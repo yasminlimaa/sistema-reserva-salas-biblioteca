@@ -25,3 +25,11 @@ Base: `http://127.0.0.1:3004`. Backend JavaScript/Node 24, Fastify e PostgreSQL 
 | `GET /chaves/reservas/:id` | Discente ou Funcionário | Retorna o status atual da chave e seu histórico |
 | `GET /chaves/reservas/:id/historico` | Discente ou Funcionário | Equivalente para consulta do histórico de uso da chave |
 
+
+## Coordenação de cancelamento (T10b)
+
+Regra aprovada: chave retirada, inclusive atrasada, impede cancelamento até devolução. `POST /interno/reservas/:id/bloqueio-cancelamento` é exclusivo de Reservas, com Bearer `CHAVES_SERVICE_TOKEN` de pelo menos 32 caracteres, diferente de tokens de usuários. Funcionário não tem acesso a essa rota com sua sessão. Resposta 200: `{ reserva_id, retirada_bloqueada: true }`; 409 CHAVE_NAO_DEVOLVIDA se entrega.status=retirada.
+
+Chaves adquire o mesmo lock transacional por reserva usado pela retirada, verifica a entrega e grava tombstone em chaves.bloqueios_cancelamento. Retirada verifica esse tombstone dentro do próprio lock, mesmo se tiver lido previamente uma reserva confirmada. Devolução permanece permitida. O bloqueio é permanente e idempotente; não expira automaticamente. Credencial runtime continua acessando apenas seu schema.
+
+Não há acesso do serviço Reservas às tabelas privadas de Chaves. Aplicar migration 004 e reiniciar os processos antes de usar esta versão; processos antigos não devem continuar executando retiradas sem a checagem.

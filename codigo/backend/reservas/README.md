@@ -91,3 +91,15 @@ Não há testes de carga/1000 clientes nem medição de SLA. Uma reserva correta
 - ../../../documentos/status-reservas.md: resultados reais e pendências.
 
 Referências: [transações pg](https://node-postgres.com/features/transactions), [SSL pg](https://node-postgres.com/features/ssl), [RLS Supabase](https://supabase.com/docs/guides/database/postgres/row-level-security).
+
+## Execução conjunta dos serviços
+
+Pré-requisitos, comandos e estado verificado nesta máquina: [evidências da integração](../../../documentos/evidencias-integracao-2026-11-19.md). Use a credencial restrita própria em `.env.app`; não redefina uma role ativa para configurar outra máquina.
+
+## Bloqueio de cancelamento com chave retirada
+
+Aplique a migration 004 em Chaves (`npm run db:migrate` nessa pasta), pare versões antigas de ambos os serviços e reinicie com a configuração nova. Configure o mesmo segredo de backend `CHAVES_SERVICE_TOKEN` (aleatório, pelo menos 32 caracteres) nos .env.demo locais de Reservas e Chaves; não usar token de usuário nem variável VITE_*. Em Reservas, configure também `CHAVES_API_URL=http://127.0.0.1:3004`. Nesta máquina isso já foi preparado sem imprimir ou redefinir credenciais existentes.
+
+Chaves precisa estar rodando para cancelar reservas confirmadas. Falha de comunicação ou configuração retorna 503. Depois de bloqueio aceito, uma falha pode deixar reserva confirmada com retirada bloqueada: repita o cancelamento após recuperar o serviço. Chave ainda retirada retorna 409; devolver permite cancelar. Não há expiração automática desse bloqueio.
+
+Teste do protocolo: `npm run test:cancelamento` na pasta Chaves. Usa PostgreSQL real, credenciais próprias dos dois serviços e chamadas às APIs via Fastify.inject; dispensa Usuários e servidor HTTP externo, e limpa apenas seus próprios IDs. Não equivale a ensaio pelo navegador ou login real.

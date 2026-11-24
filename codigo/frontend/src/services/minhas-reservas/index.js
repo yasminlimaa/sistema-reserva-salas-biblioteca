@@ -1,4 +1,4 @@
-import { listarReservas as listarMock, cancelarReservaDemo } from '../reservas/mock.js'
+import { listarReservas as listarMock, listarTodasReservas, cancelarReservaDemo } from '../reservas/mock.js'
 import { listarReservas as listarApi, cancelarReserva as cancelarApi } from '../api/reservas.js'
 import { listarSalas } from '../api/salas.js'
 import { disponibilidadeProvider } from '../disponibilidade/index.js'
@@ -22,16 +22,19 @@ export function criarProvedorMinhasReservas(nome = disponibilidadeProvider.nome,
   const cancelar = deps.cancelarReserva ?? cancelarApi
   if (nome === 'mock') return {
     nome,
-    listar: ({ usuario }) => listarMock(usuario.id),
+    listar: async ({ usuario, data }) => {
+      const lista = await (usuario.perfil === 'funcionario' ? listarTodasReservas(data) : listarMock(usuario.id))
+      return data ? lista.filter((r) => r.inicio.slice(0, 10) === data) : lista
+    },
     cancelar: ({ reservaId, usuario }) => cancelarReservaDemo(reservaId, usuario),
   }
   if (nome !== 'api') throw new Error(`Provedor de Minhas Reservas invalido: "${nome}".`)
   return {
     nome,
-    async listar({ token, sinal }) {
+    async listar({ token, sinal, data }) {
       if (!token) throw new Error('A consulta real exige uma sessao autenticada.')
       const [lista, ativas, inativas] = await Promise.all([
-        paginas(reservas, { token, sinal }),
+        paginas(reservas, { token, sinal, data }),
         paginas((opcoes) => salas({ ...opcoes, ativa: true }), { token, sinal }),
         paginas((opcoes) => salas({ ...opcoes, ativa: false }), { token, sinal }),
       ])

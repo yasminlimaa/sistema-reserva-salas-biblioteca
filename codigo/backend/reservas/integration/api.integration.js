@@ -14,7 +14,7 @@ test('API com PostgreSQL real e credencial própria', async (t) => {
   const admin = createPool();
   const appEnv = parseEnv(await readFile('.env.app', 'utf8'));
   const runtime = createPool({ ...process.env, ...appEnv });
-  const app = buildApp({ pool: runtime, directory: createDemoAdapter() });
+  const app = buildApp({ pool: runtime, directory: { ...createDemoAdapter({ ...process.env, USUARIOS_API_URL: '', SALAS_API_URL: '' }), blockCancellation: async () => {} } });
   const ids = [];
   const base = Date.UTC(2070, 0, 1) + randomInt(0, 100_000) * 86_400_000;
   let slot = 0;

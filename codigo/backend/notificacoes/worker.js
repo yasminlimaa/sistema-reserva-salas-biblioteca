@@ -23,6 +23,9 @@ try {
     repository,
     onEvent(outcome) {
       console.log(JSON.stringify(outcome));
+      if (outcome?.status === 'erro_consumidor') {
+        void close().then(() => { process.exitCode = 1; });
+      }
     },
   });
   console.log('Consumidor de Notificações ativo. Deduplicação persistente por event_id e ACK após gravação no banco.');
@@ -30,7 +33,7 @@ try {
   async function close() {
     if (closing) return;
     closing = true;
-    try { await consumer.close(); } finally { await pool.end(); }
+    try { await consumer?.close(); } finally { await pool.end(); }
   }
   process.once('SIGINT', close);
   process.once('SIGTERM', close);

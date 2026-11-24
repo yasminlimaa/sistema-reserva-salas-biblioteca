@@ -6,6 +6,22 @@ const env = import.meta.env ?? {}
 const LIMITE_PAGINA = 100
 const MAXIMO_PAGINAS = 100
 
+export function ocupacaoDaGrade(reservas, data) {
+  const meiaNoite = Date.parse(`${data}T00:00:00-03:00`)
+  return reservas.map((r) => {
+    const ini = (Date.parse(`${r.inicio}-03:00`) - meiaNoite) / 3_600_000
+    const fim = (Date.parse(`${r.fim}-03:00`) - meiaNoite) / 3_600_000
+    if (!Number.isFinite(ini) || !Number.isFinite(fim) || fim <= ini) {
+      throw new Error('A ocupação retornou um intervalo inválido.')
+    }
+    return { salaId: r.salaId, ini, fim, inicioTexto: r.inicio.slice(11, 16), fimTexto: r.fim.slice(11, 16) }
+  })
+}
+
+export function celulaOcupada(ocupacao, salaId, hora) {
+  return ocupacao.some((o) => o.salaId === salaId && o.ini < hora + 1 && hora < o.fim)
+}
+
 function erroSemSessao() {
   return new Error('A disponibilidade real exige uma sessao autenticada. Entre novamente para consultar as salas.')
 }

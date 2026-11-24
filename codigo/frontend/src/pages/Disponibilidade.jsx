@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import Field from '../components/Field.jsx'
 import { diaUtilAnteriorBiblioteca, formatarData, motivoReservaIndisponivel, normalizarDataReserva, proximoDiaUtilApos, proximoDiaUtilBiblioteca } from '../lib/datas.js'
-import { criarControleDeConsulta, disponibilidadeProvider } from '../services/disponibilidade/index.js'
+import { celulaOcupada, criarControleDeConsulta, disponibilidadeProvider, ocupacaoDaGrade } from '../services/disponibilidade/index.js'
 import './Disponibilidade.css'
 
-// Grade de 08h às 23h: cada coluna é uma hora.
+// Grade de 08h às 19h: cada coluna é uma hora.
 const PRIMEIRA_HORA = 8
 const HORAS = Array.from({ length: 11 }, (_, i) => PRIMEIRA_HORA + i)
 const TOTAL_COLUNAS = HORAS.length
@@ -17,7 +17,6 @@ const FAIXAS = [
 ]
 
 const pad = (n) => String(n).padStart(2, '0')
-const horaDeDT = (dataHora) => Number(dataHora.slice(11, 13))
 const posicao = (hora) => `${((hora - PRIMEIRA_HORA) / TOTAL_COLUNAS) * 100}%`
 const largura = (inicio, fim) => `${((fim - inicio) / TOTAL_COLUNAS) * 100}%`
 
@@ -113,7 +112,7 @@ export default function Disponibilidade({ onAvancar, selecaoInicial, token }) {
     disponibilidadeProvider.listarOcupacao({ token, data, sinal: controller.signal })
       .then((lista) => {
         if (ativa && consultaOcupacao.current.ehAtual(consulta)) {
-          setOcupacao(lista.map((r) => ({ salaId: r.salaId, ini: horaDeDT(r.inicio), fim: horaDeDT(r.fim) })))
+          setOcupacao(ocupacaoDaGrade(lista, data))
         }
       })
       .catch((erro) => {
@@ -162,7 +161,7 @@ export default function Disponibilidade({ onAvancar, selecaoInicial, token }) {
 
   function livre(salaId, hora) {
     return !motivoReservaIndisponivel(data, `${pad(hora)}:00`, `${pad(hora + 1)}:00`, agora)
-      && ocupacao.every((o) => !(o.salaId === salaId && o.ini <= hora && hora < o.fim))
+      && !celulaOcupada(ocupacao, salaId, hora)
   }
 
   function aplicarToque(sala, hora) {
@@ -367,10 +366,10 @@ export default function Disponibilidade({ onAvancar, selecaoInicial, token }) {
                     className="bloco bloco-reservado"
                     style={{ left: posicao(o.ini), width: largura(o.ini, o.fim) }}
                     role="img"
-                    aria-label={`${sala.nome} reservada das ${pad(o.ini)}h às ${pad(o.fim)}h`}
-                    title={`${sala.nome} reservada das ${pad(o.ini)}h às ${pad(o.fim)}h`}
+                    aria-label={`${sala.nome} reservada das ${o.inicioTexto} às ${o.fimTexto}`}
+                    title={`${sala.nome} reservada das ${o.inicioTexto} às ${o.fimTexto}`}
                   >
-                    <span className="bloco-intervalo">{pad(o.ini)}h–{pad(o.fim)}h</span>
+                    <span className="bloco-intervalo">{o.inicioTexto}–{o.fimTexto}</span>
                   </div>
                     ))}
 

@@ -103,12 +103,15 @@ export function createRepository(pool) {
         return reservation;
       });
     },
-    cancel(id, actor, correlationId) {
+    cancel(id, actor, correlationId, blockCancellation) {
       return transaction(async (client) => {
         const previous = await read(id, client);
         if (actor.perfil !== 'funcionario' && previous.responsavel_id !== actor.id) {
           throw new ServiceError(403, 'CANCELAMENTO_NAO_AUTORIZADO', 'Somente o responsável ou funcionário pode cancelar.');
         }
+        if (previous.status === 'cancelada') return previous;
+        if (!blockCancellation) throw new ServiceError(503, 'COORDENACAO_INDISPONIVEL', 'Coordenação com Chaves obrigatória para cancelar.');
+        await blockCancellation(id);
         await lockResources(client, previous.sala_id, previous.participante_ids);
         await client.query('SELECT reserva_id FROM reservas.reservas WHERE reserva_id = $1 FOR UPDATE', [id]);
         const current = await read(id, client);
