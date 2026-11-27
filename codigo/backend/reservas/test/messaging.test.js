@@ -21,15 +21,44 @@ function connectionFixture({ stalledConfirm = false, stalledClose = false } = {}
     if (!stalledConfirm) queueMicrotask(() => confirm(null));
     return true;
   };
-  return { connection, stream, sent };
+  return { connection, channel, stream, sent };
 }
+
+test('preserva causa e etapa em falhas de conexão, canal, topologia e confirmação', async (t) => {
+  for (const stage of ['conexao', 'canal_confirmacao', 'topologia', 'publicacao_confirmacao']) {
+    await t.test(stage, async (subtest) => {
+      const fixture = connectionFixture();
+      const original = Object.assign(new Error('falha fictícia'), { code: stage === 'topologia' ? 'NOT_FOUND' : 'ECONNRESET' });
+      if (stage === 'conexao') subtest.mock.method(amqp, 'connect', async () => { throw original; });
+      else {
+        subtest.mock.method(amqp, 'connect', async () => fixture.connection);
+        if (stage === 'canal_confirmacao') fixture.connection.createConfirmChannel = async () => { throw original; };
+        if (stage === 'topologia') fixture.channel.assertExchange = async () => { throw original; };
+        if (stage === 'publicacao_confirmacao') fixture.channel.publish = (_e, _k, _b, _o, confirm) => { queueMicrotask(() => confirm(original)); return true; };
+      }
+      const publisher = createPublisher('amqp://ficticio');
+      await assert.rejects(publisher.publish(payload), error => error.stage === stage && error.cause === original && error.cause.code === original.code);
+    });
+  }
+});
+
+test('mensagem obrigatória retornada é classificada como não roteada', async t => {
+  const fixture = connectionFixture();
+  t.mock.method(amqp, 'connect', async () => fixture.connection);
+  fixture.channel.publish = (_e, _k, _b, _o, confirm) => {
+    queueMicrotask(() => { fixture.channel.emit('return', { properties: { messageId: payload.event_id } }); confirm(null); });
+    return true;
+  };
+  await assert.rejects(createPublisher('amqp://ficticio').publish(payload), error =>
+    error.stage === 'publicacao_confirmacao' && error.cause.code === 'MENSAGEM_NAO_ROTEADA');
+});
 
 test('timeout de publicação termina mesmo se o broker não responder ao fechamento', { timeout: 2000 }, async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const fixture = connectionFixture({ stalledConfirm: true, stalledClose: true });
   t.mock.method(amqp, 'connect', async () => fixture.connection);
   const publisher = createPublisher('amqp://ficticio');
-  const rejected = assert.rejects(publisher.publish(payload), /BROKER_INDISPONIVEL_OU_SEM_CONFIRMACAO/);
+  const rejected = assert.rejects(publisher.publish(payload), error => error.message === 'BROKER_INDISPONIVEL_OU_SEM_CONFIRMACAO' && error.cause.code === 'TEMPO_LIMITE_AMQP');
   await nextTurn();
   t.mock.timers.tick(10_000);
   await nextTurn();

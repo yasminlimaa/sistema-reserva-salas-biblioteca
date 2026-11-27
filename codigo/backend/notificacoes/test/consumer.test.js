@@ -2,6 +2,15 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { EventEmitter } from 'node:events';
 import { processDelivery, errorQueue, notificationQueue } from '../consumer.js';
+test('duplicata reconhecida pelo repositório recebe ACK sem novo efeito', async () => {
+  const { channel, message } = fixture('{}');
+  const result = await processDelivery(channel, message, {
+    async recordEvent() { return { duplicado: true, aviso: { event_id: 'e', aviso_id: 'a' } }; },
+  });
+  assert.equal(result.status, 'duplicado_ignorado');
+  assert.deepEqual(channel.acked, [message]);
+  assert.equal(channel.sent.length, 0);
+});
 function fixture(content = '{') {
   const channel = new EventEmitter();
   channel.sent = []; channel.acked = [];

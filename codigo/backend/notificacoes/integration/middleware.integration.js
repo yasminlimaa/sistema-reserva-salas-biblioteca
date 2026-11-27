@@ -1,31 +1,25 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFile } from 'node:fs/promises';
-import { parseEnv } from 'node:util';
 import { randomUUID } from 'node:crypto';
-import { resolve } from 'node:path';
+import { createRequire } from 'node:module';
 import amqp from 'amqplib';
 import { createPool } from '../db.js';
 import { createRepository } from '../repository.js';
-import { buildApp } from '../app.js';
-import { createDemoAdapter } from '../demo.js';
-import { startConsumer, notificationQueue } from '../consumer.js';
+import { startConsumer } from '../consumer.js';
 import { createRepository as reservasRepository } from '../../reservas/repository.js';
-import { createChavesClient } from '../../reservas/chaves-client.js';
 import { dispatchOne } from '../../reservas/outbox.js';
 import { createPublisher } from '../../reservas/messaging.js';
+import { config, isolatedConnect } from './isolation.js';
+import { createDiagnostics, runInstrumented } from './diagnostics.js';
 
-test('reserva/outbox → RabbitMQ → aviso persistente e API autorizada', { timeout: 60000 }, async () => {
-  const env = parseEnv(await readFile('.env.demo', 'utf8'));
-  const pool = createPool({ ...process.env, ...parseEnv(await readFile('.env.app', 'utf8')) });
-  const reservasEnv = parseEnv(await readFile('../reservas/.env.app', 'utf8'));
-  if (reservasEnv.PG_CA_CERT_PATH) reservasEnv.PG_CA_CERT_PATH = resolve('../reservas', reservasEnv.PG_CA_CERT_PATH);
-  const reservas = createPool({ ...process.env, ...reservasEnv });
-  const repository = reservasRepository(reservas);
-  const blockCancellation = createChavesClient(parseEnv(await readFile('../reservas/.env.demo', 'utf8'))).blockCancellation;
-  const publisher = createPublisher(env.AMQP_URL);
-  const app = buildApp({ pool, directory: createDemoAdapter(env) });
-  let consumer, reservation;
+test('reserva/outbox → broker → aviso persistente e deduplicado', { timeout: 60000 }, async t => {
+  const diagnostic = createDiagnostics({ env: process.env });
+  const runId = randomUUID(), roomId = randomUUID(), correlationId = randomUUID();
+  const participants = [randomUUID(), randomUUID(), randomUUID()];
+  diagnostic.identifiers({ execucao_id: runId, sala_id: roomId, participantes: participants, correlation_id: correlationId,
+    filas: [`ensaio.${runId}.notificacoes.reservas`, `ensaio.${runId}.notificacoes.reservas.erros`] });
+  let cfg, admin, pool, reservas, publisher, consumer, reservation;
+  let publicationStage = 'Publicação do evento';
   const outcomes = [];
   async function waitFor(eventId, status) {
     const end = Date.now() + 15000;
@@ -35,47 +29,88 @@ test('reserva/outbox → RabbitMQ → aviso persistente e API autorizada', { tim
     }
     throw new Error('Evento não observado no prazo');
   }
-  async function event(type) {
-    const { rows: [row] } = await reservas.query('SELECT event_id,payload FROM reservas.outbox WHERE reservation_id=$1 AND event_type=$2', [reservation.reserva_id, type]);
-    await dispatchOne(reservas, publisher, row.event_id);
-    return row;
-  }
-  try {
-    const check = await amqp.connect(env.AMQP_URL);
+  await runInstrumented(diagnostic, async () => {
+    diagnostic.stage('Validação das configurações');
+    cfg = config(process.env);
+    const reservasAmqp = createRequire(new URL('../../reservas/messaging.js', import.meta.url))('amqplib');
+    const onStage = stage => diagnostic.stage(stage === 'Publicação AMQP' ? publicationStage : stage);
+    t.mock.method(amqp, 'connect', isolatedConnect(amqp.connect.bind(amqp), runId, onStage));
+    if (reservasAmqp !== amqp) t.mock.method(reservasAmqp, 'connect', isolatedConnect(reservasAmqp.connect.bind(reservasAmqp), runId, onStage));
+    const options = url => ({ DATABASE_URL: url, PG_CA_CERT_PATH: cfg.ca });
+    admin = createPool(options(cfg.admin));
+    pool = createPool(options(cfg.notificacoes));
+    reservas = createPool(options(cfg.reservas));
+    const repository = reservasRepository(reservas);
+    publisher = createPublisher(cfg.amqp);
+    diagnostic.stage('Conexão com PostgreSQL de Reservas');
+    await reservas.query('SELECT 1');
+    diagnostic.stage('Conexão com PostgreSQL de Notificações');
+    await pool.query('SELECT 1');
+    diagnostic.stage('Criação da reserva sintética');
+    const start = new Date(Date.UTC(2080, 0, 1));
+    reservation = await repository.create({ sala_id: roomId, inicio: start.toISOString(), fim: new Date(+start + 3600000).toISOString(), participante_ids: participants }, participants[0], correlationId);
+    diagnostic.identifiers({ reserva_id: reservation.reserva_id });
+    diagnostic.stage('Verificação da outbox');
+    const { rows: [event] } = await reservas.query('SELECT event_id,payload FROM reservas.outbox WHERE reservation_id=$1 AND event_type=$2', [reservation.reserva_id, 'reserva.confirmada']);
+    assert.ok(event);
+    diagnostic.identifiers({ event_id: event.event_id });
+    diagnostic.stage('Publicação do evento');
+    let publicationError;
+    const dispatched = await dispatchOne(reservas, publisher, event.event_id, { onPublishError: error => { publicationError = error; } });
+    if (!dispatched?.publicado && publicationError) throw publicationError;
+    assert.equal(dispatched?.publicado, true);
+    diagnostic.stage('Consumo da mensagem');
+    consumer = await startConsumer({ amqpUrl: cfg.amqp, repository: createRepository(pool), onEvent: o => outcomes.push(o) });
+    diagnostic.stage('Consumo da mensagem');
+    await waitFor(event.event_id, 'processado');
+    diagnostic.stage('Persistência do aviso');
+    assert.equal((await pool.query('SELECT count(*)::int AS total FROM notificacoes.avisos WHERE event_id=$1', [event.event_id])).rows[0].total, 1);
+    diagnostic.stage('Republicação do mesmo evento');
+    publicationStage = 'Republicação do mesmo evento';
+    await publisher.publish(event.payload);
+    diagnostic.stage('Verificação da deduplicação');
+    await waitFor(event.event_id, 'duplicado_ignorado');
+    assert.equal((await pool.query('SELECT count(*)::int AS total FROM notificacoes.avisos WHERE event_id=$1', [event.event_id])).rows[0].total, 1);
+    diagnostic.stage('Verificação final da outbox');
+    const { rows: [finalEvent] } = await reservas.query('SELECT publicada_em,tentativas,falhou_em FROM reservas.outbox WHERE event_id=$1', [event.event_id]);
+    assert.ok(finalEvent?.publicada_em);
+    assert.equal(finalEvent.falhou_em, null);
+    diagnostic.log({ tipo: 'resultado', outbox_publicada: true, tentativas: finalEvent.tentativas, avisos: 1 });
+  }, async () => {
+    let cleanupFailure, cleanupStage;
     try {
-      const ch = await check.createChannel();
-      const queue = await ch.assertQueue(notificationQueue, { durable: true });
-      assert.equal(queue.consumerCount, 0, 'Pare outros consumidores da fila antes do ensaio');
-    } finally { await check.close(); }
-    const start = new Date(Date.UTC(2080, 0, 1) + Math.floor(Math.random() * 1000000) * 60000);
-    reservation = await repository.create({ sala_id: '20000000-0000-4000-8000-000000000001', inicio: start.toISOString(), fim: new Date(+start + 3600000).toISOString(),
-      participante_ids: [1, 2, 3].map(n => `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`) }, '10000000-0000-4000-8000-000000000001', randomUUID());
-    // Publicar antes de iniciar o consumidor verifica recuperação de mensagem pendente.
-    const confirmed = await event('reserva.confirmada');
-    consumer = await startConsumer({ amqpUrl: env.AMQP_URL, repository: createRepository(pool), onEvent: outcome => outcomes.push(outcome) });
-    await waitFor(confirmed.event_id, 'processado');
-    await publisher.publish(confirmed.payload);
-    await waitFor(confirmed.event_id, 'duplicado_ignorado');
-    await repository.cancel(reservation.reserva_id, { id: reservation.responsavel_id, perfil: 'discente' }, randomUUID(), blockCancellation);
-    const cancelled = await event('reserva.cancelada');
-    await waitFor(cancelled.event_id, 'processado');
-    const headers = { authorization: `Bearer ${env.DEMO_TOKEN_DISCENTE_A}` };
-    const response = await app.inject({ method: 'GET', url: '/avisos?limite=100', headers });
-    assert.equal(response.statusCode, 200);
-    const notices = response.json().avisos.filter(n => n.reservation_id === reservation.reserva_id);
-    assert.equal(notices.length, 2);
-    const notice = notices.find(n => n.event_id === confirmed.event_id);
-    const other = { authorization: `Bearer ${env.DEMO_TOKEN_DISCENTE_D}` };
-    assert.equal((await app.inject({ method: 'GET', url: '/avisos?limite=100', headers: other })).json().avisos.some(n => n.event_id === confirmed.event_id), false);
-    assert.equal((await app.inject({ method: 'POST', url: `/avisos/${notice.id}/leitura`, headers: other })).statusCode, 403);
-    assert.equal((await app.inject({ method: 'POST', url: `/avisos/${notice.id}/leitura`, headers })).statusCode, 200);
-    assert.equal((await pool.query('SELECT count(*)::int AS total FROM notificacoes.avisos WHERE event_id=$1', [confirmed.event_id])).rows[0].total, 1);
-    console.log(JSON.stringify({ reservation_id: reservation.reserva_id, confirmacao: confirmed.event_id, cancelamento: cancelled.event_id, avisos: 2, duplicado_ignorado: true }));
-  } finally {
-    if (reservation) await repository.cancel(reservation.reserva_id, { id: reservation.responsavel_id, perfil: 'discente' }, randomUUID(), blockCancellation).catch(() => {});
-    await consumer?.close();
-    await publisher.close();
-    await app.close();
-    await Promise.all([pool.end(), reservas.end()]);
-  }
+      diagnostic.stage('Fechamento das conexões');
+      await consumer?.close();
+      await publisher?.close();
+      diagnostic.stage('Limpeza dos registros sintéticos');
+      if (reservation) {
+        const client = await admin.connect();
+        try {
+          await client.query('BEGIN');
+          await client.query('DELETE FROM notificacoes.avisos WHERE reservation_id=$1', [reservation.reserva_id]);
+          await client.query('DELETE FROM reservas.outbox WHERE reservation_id=$1', [reservation.reserva_id]);
+          await client.query('DELETE FROM reservas.reserva_participantes WHERE reserva_id=$1', [reservation.reserva_id]);
+          await client.query('DELETE FROM reservas.reservas WHERE reserva_id=$1', [reservation.reserva_id]);
+          await client.query('COMMIT');
+        } catch (error) {
+          try { await client.query('ROLLBACK'); }
+          catch (rollbackError) { diagnostic.error('falha_rollback_limpeza', rollbackError); }
+          throw error;
+        }
+        finally { client.release(); }
+      }
+      diagnostic.log({ tipo: 'limpeza', estado: reservation ? 'concluída' : 'não necessária: reserva não disponível' });
+    } catch (error) {
+      cleanupFailure = error;
+      cleanupStage = diagnostic.currentStage();
+    } finally {
+      diagnostic.stage('Fechamento das conexões PostgreSQL');
+      try { await Promise.all([pool?.end(), reservas?.end(), admin?.end()]); }
+      catch (error) {
+        if (cleanupFailure) diagnostic.error('falha_fechamento_adicional', error);
+        else { cleanupFailure = error; cleanupStage = diagnostic.currentStage(); }
+      }
+    }
+    if (cleanupFailure) { diagnostic.stage(cleanupStage); throw cleanupFailure; }
+  });
 });

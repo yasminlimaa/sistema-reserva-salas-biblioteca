@@ -67,27 +67,52 @@ export async function processDelivery(channel, message, repository) {
     event_id: result.aviso.event_id, aviso_id: result.aviso.aviso_id };
 }
 
-export async function startConsumer({ amqpUrl, repository, onEvent = () => {} }) {
+export async function startConsumer({ amqpUrl, repository, onEvent = () => {}, shouldStop = () => false }) {
   const connection = await amqp.connect(amqpUrl, { timeout: 10_000 });
   let channel;
   let closing = false;
+  let closePromise;
+  let consumerTag;
+  let abandoned = false;
+  let deliveryFailure;
+  const active = new Set();
   async function close() {
-    if (closing) return;
+    if (closePromise) return closePromise;
     closing = true;
-    // Fecha a conexão para devolver entregas sem ACK ao broker, inclusive confirm pendente.
-    let timer;
-    try {
-      await Promise.race([connection.close(), new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error('TIMEOUT_FECHAMENTO')), 1_000);
-      })]);
-    } catch {
-      // shortcut: socket interno de amqplib 2.2.1; revalidar ao atualizar a dependência.
-      connection.connection.stream.destroy();
-    } finally { clearTimeout(timer); }
+    closePromise = (async () => {
+      let timer;
+      let failure;
+      try {
+        // Limite igual ao timeout existente de operações de encaminhamento.
+        await Promise.race([
+          (async () => {
+            if (consumerTag) await channel.cancel(consumerTag);
+            await Promise.all([...active]);
+            if (deliveryFailure) throw new Error('PROCESSAMENTO_INCOMPLETO');
+          })(),
+          new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('TIMEOUT_DRENAGEM')), 10_000); }),
+        ]);
+      } catch (error) { failure = error; abandoned = true; }
+      finally { clearTimeout(timer); }
+      try {
+        let closeTimer;
+        try {
+          await Promise.race([connection.close(), new Promise((_, reject) => {
+            closeTimer = setTimeout(() => reject(new Error('TIMEOUT_FECHAMENTO')), 1_000);
+          })]);
+        } finally { clearTimeout(closeTimer); }
+      } catch (error) {
+        abandoned = true;
+        connection.connection.stream.destroy();
+        failure ||= error;
+      }
+      if (failure) throw failure;
+    })();
+    return closePromise;
   }
   async function fail() {
     if (closing) return;
-    await close();
+    try { await close(); } catch { /* notificar falha abaixo */ }
     onEvent({ status: 'erro_consumidor', code: 'REINICIAR_CONSUMIDOR' });
   }
   connection.on('error', () => { void fail(); });
@@ -101,11 +126,24 @@ export async function startConsumer({ amqpUrl, repository, onEvent = () => {} })
     for (const key of routingKeys) await channel.bindQueue(notificationQueue, exchange, key);
     // shortcut: espera de retry ocupa este consumidor por até 2s; separar fila se houver gargalo medido.
     await channel.prefetch(1);
-    await channel.consume(notificationQueue, async (message) => {
-      if (!message) { await fail(); return; }
-      try { onEvent(await processDelivery(channel, message, repository)); }
-      catch { await fail(); }
+    if (shouldStop()) return { connection, channel, close };
+    const guardedChannel = new Proxy(channel, { get(target, prop) {
+      if (prop === 'ack') return message => { if (!abandoned) target.ack(message); };
+      const value = target[prop];
+      return typeof value === 'function' ? value.bind(target) : value;
+    } });
+    const subscription = await channel.consume(notificationQueue, (message) => {
+      if (!message) { void fail(); return; }
+      // Se o shutdown chegou durante a inscrição, não confirme a entrega.
+      if (shouldStop()) return;
+      const work = (async () => {
+        try { onEvent(await processDelivery(guardedChannel, message, repository)); }
+        catch { deliveryFailure = true; if (!closing) void fail(); }
+      })();
+      active.add(work);
+      void work.finally(() => active.delete(work));
     }, { noAck: false });
+    consumerTag = subscription.consumerTag;
     return { connection, channel, close };
   } catch (error) { await close(); throw error; }
 }

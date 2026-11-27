@@ -1,11 +1,23 @@
 /** @format */
 
 const amqp = require("amqplib");
+
+function getAmqpUrl() {
+  const amqpUrl = process.env.AMQP_URL?.trim();
+
+  if (!amqpUrl) {
+    throw new Error(
+      "AMQP_URL não foi definida. Configure a variável de ambiente antes de executar o consumidor.",
+    );
+  }
+
+  return amqpUrl;
+}
 // O padrão utilizado é o Publish/Subscribe
 // Este arquivo representa o serviço de notificações onde irá receber o evento enviado pelo middleware (RabbitMQ)
 
 async function main() {
-  const connection = await amqp.connect("amqp://localhost");
+  const connection = await amqp.connect(getAmqpUrl());
 
   const channel = await connection.createChannel();
 

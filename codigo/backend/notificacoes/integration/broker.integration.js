@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import amqp from 'amqplib';
 import { startConsumer, notificationQueue, errorQueue } from '../consumer.js';
-const url=process.env.AMQP_TEST_URL;
-if(!url || !new URL(url).pathname.includes('codex-ensaio-'))throw new Error('Use AMQP_TEST_URL de um vhost exclusivo codex-ensaio-*');
-test('broker real confirma quarentena, limita retry e recupera original após perda de confirm', {timeout:45000},async()=>{
+import { validateUrl, isolatedConnect } from './isolation.js';
+test('broker real confirma quarentena, limita retry e recupera original após perda de confirm', {timeout:45000},async t=>{
+ const url=validateUrl(process.env.INTEGRATION_AMQP_URL, 'AMQP');
+ t.mock.method(amqp, 'connect', isolatedConnect(amqp.connect.bind(amqp)));
  const connection=await amqp.connect(url);const channel=await connection.createConfirmChannel();
  let consumer;
  const outcomes=[];
@@ -14,7 +15,7 @@ test('broker real confirma quarentena, limita retry e recupera original após pe
   for(const queue of [notificationQueue,errorQueue]){
    const state=await channel.assertQueue(queue,{durable:true});
    assert.equal(state.consumerCount,0,'O vhost de ensaio não pode ter outro consumidor');
-   await channel.purgeQueue(queue);
+   assert.equal(state.messageCount,0,'Fila de ensaio deve iniciar vazia');
   }
   consumer=await startConsumer({amqpUrl:url,repository:{async recordEvent(){throw new Error('BANCO_INDISPONIVEL_SIMULADO');}},onEvent:o=>outcomes.push(o)});
   await publish('{}','retry');

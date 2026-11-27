@@ -1,0 +1,327 @@
+{
+  "execucao_id": "79984903-cda1-433f-ae52-8a58dbcca5e8",
+  "estado": "aprovado",
+  "taxa_nominal": 100,
+  "duracao_segundos": 60,
+  "planejado": {
+    "leituras": 5700,
+    "escritas": 300
+  },
+  "filas": [
+    {
+      "checkpoint": "pre_inicializacao",
+      "notificacoes.reservas": {
+        "fila": "notificacoes.reservas",
+        "existe": true,
+        "fonte": "amqp_check_queue",
+        "fonte_messages_ready": "amqp_check_queue",
+        "fonte_consumidores": "amqp_check_queue",
+        "messages_ready": 0,
+        "messages_unacknowledged": null,
+        "messages_total": null,
+        "consumers": 0,
+        "unacknowledged_verificado": false,
+        "amqp_check_queue_ready": 0,
+        "amqp_check_queue_consumers": 0,
+        "management_http_ready": null,
+        "management_http_unacknowledged": null,
+        "management_http_consumers": null,
+        "divergencia_consumidores": false,
+        "divergencia_messages_ready": false,
+        "observacao_consumidores": null,
+        "observacao_messages_ready": null,
+        "motivo_fallback_management": "HTTP_401",
+        "observacao_unacknowledged": "nao_verificado_amqp_check_queue_nao_informa_messages_unacknowledged"
+      },
+      "notificacoes.reservas.erros": {
+        "fila": "notificacoes.reservas.erros",
+        "existe": true,
+        "fonte": "amqp_check_queue",
+        "fonte_messages_ready": "amqp_check_queue",
+        "fonte_consumidores": "amqp_check_queue",
+        "messages_ready": 0,
+        "messages_unacknowledged": null,
+        "messages_total": null,
+        "consumers": 0,
+        "unacknowledged_verificado": false,
+        "amqp_check_queue_ready": 0,
+        "amqp_check_queue_consumers": 0,
+        "management_http_ready": null,
+        "management_http_unacknowledged": null,
+        "management_http_consumers": null,
+        "divergencia_consumidores": false,
+        "divergencia_messages_ready": false,
+        "observacao_consumidores": null,
+        "observacao_messages_ready": null,
+        "motivo_fallback_management": "HTTP_401",
+        "observacao_unacknowledged": "nao_verificado_amqp_check_queue_nao_informa_messages_unacknowledged"
+      }
+    },
+    {
+      "checkpoint": "consumidor_pronto",
+      "notificacoes.reservas": {
+        "fila": "notificacoes.reservas",
+        "existe": true,
+        "fonte": "amqp_check_queue",
+        "fonte_messages_ready": "amqp_check_queue",
+        "fonte_consumidores": "amqp_check_queue",
+        "messages_ready": 0,
+        "messages_unacknowledged": null,
+        "messages_total": null,
+        "consumers": 1,
+        "unacknowledged_verificado": false,
+        "amqp_check_queue_ready": 0,
+        "amqp_check_queue_consumers": 1,
+        "management_http_ready": null,
+        "management_http_unacknowledged": null,
+        "management_http_consumers": null,
+        "divergencia_consumidores": false,
+        "divergencia_messages_ready": false,
+        "observacao_consumidores": null,
+        "observacao_messages_ready": null,
+        "motivo_fallback_management": "HTTP_401",
+        "observacao_unacknowledged": "nao_verificado_amqp_check_queue_nao_informa_messages_unacknowledged"
+      },
+      "notificacoes.reservas.erros": {
+        "fila": "notificacoes.reservas.erros",
+        "existe": true,
+        "fonte": "amqp_check_queue",
+        "fonte_messages_ready": "amqp_check_queue",
+        "fonte_consumidores": "amqp_check_queue",
+        "messages_ready": 0,
+        "messages_unacknowledged": null,
+        "messages_total": null,
+        "consumers": 0,
+        "unacknowledged_verificado": false,
+        "amqp_check_queue_ready": 0,
+        "amqp_check_queue_consumers": 0,
+        "management_http_ready": null,
+        "management_http_unacknowledged": null,
+        "management_http_consumers": null,
+        "divergencia_consumidores": false,
+        "divergencia_messages_ready": false,
+        "observacao_consumidores": null,
+        "observacao_messages_ready": null,
+        "motivo_fallback_management": "HTTP_401",
+        "observacao_unacknowledged": "nao_verificado_amqp_check_queue_nao_informa_messages_unacknowledged"
+      }
+    },
+    {
+      "checkpoint": "apos_drenagem",
+      "notificacoes.reservas": {
+        "fila": "notificacoes.reservas",
+        "existe": true,
+        "fonte": "amqp_check_queue",
+        "fonte_messages_ready": "amqp_check_queue",
+        "fonte_consumidores": "amqp_check_queue",
+        "messages_ready": 0,
+        "messages_unacknowledged": null,
+        "messages_total": null,
+        "consumers": 1,
+        "unacknowledged_verificado": false,
+        "amqp_check_queue_ready": 0,
+        "amqp_check_queue_consumers": 1,
+        "management_http_ready": null,
+        "management_http_unacknowledged": null,
+        "management_http_consumers": null,
+        "divergencia_consumidores": false,
+        "divergencia_messages_ready": false,
+        "observacao_consumidores": null,
+        "observacao_messages_ready": null,
+        "motivo_fallback_management": "HTTP_401",
+        "observacao_unacknowledged": "nao_verificado_amqp_check_queue_nao_informa_messages_unacknowledged"
+      },
+      "notificacoes.reservas.erros": {
+        "fila": "notificacoes.reservas.erros",
+        "existe": true,
+        "fonte": "amqp_check_queue",
+        "fonte_messages_ready": "amqp_check_queue",
+        "fonte_consumidores": "amqp_check_queue",
+        "messages_ready": 0,
+        "messages_unacknowledged": null,
+        "messages_total": null,
+        "consumers": 0,
+        "unacknowledged_verificado": false,
+        "amqp_check_queue_ready": 0,
+        "amqp_check_queue_consumers": 0,
+        "management_http_ready": null,
+        "management_http_unacknowledged": null,
+        "management_http_consumers": null,
+        "divergencia_consumidores": false,
+        "divergencia_messages_ready": false,
+        "observacao_consumidores": null,
+        "observacao_messages_ready": null,
+        "motivo_fallback_management": "HTTP_401",
+        "observacao_unacknowledged": "nao_verificado_amqp_check_queue_nao_informa_messages_unacknowledged"
+      }
+    },
+    {
+      "checkpoint": "apos_encerramento",
+      "notificacoes.reservas": {
+        "fila": "notificacoes.reservas",
+        "existe": true,
+        "fonte": "amqp_check_queue",
+        "fonte_messages_ready": "amqp_check_queue",
+        "fonte_consumidores": "amqp_check_queue",
+        "messages_ready": 0,
+        "messages_unacknowledged": null,
+        "messages_total": null,
+        "consumers": 0,
+        "unacknowledged_verificado": false,
+        "amqp_check_queue_ready": 0,
+        "amqp_check_queue_consumers": 0,
+        "management_http_ready": null,
+        "management_http_unacknowledged": null,
+        "management_http_consumers": null,
+        "divergencia_consumidores": false,
+        "divergencia_messages_ready": false,
+        "observacao_consumidores": null,
+        "observacao_messages_ready": null,
+        "motivo_fallback_management": "HTTP_401",
+        "observacao_unacknowledged": "nao_verificado_amqp_check_queue_nao_informa_messages_unacknowledged"
+      },
+      "notificacoes.reservas.erros": {
+        "fila": "notificacoes.reservas.erros",
+        "existe": true,
+        "fonte": "amqp_check_queue",
+        "fonte_messages_ready": "amqp_check_queue",
+        "fonte_consumidores": "amqp_check_queue",
+        "messages_ready": 0,
+        "messages_unacknowledged": null,
+        "messages_total": null,
+        "consumers": 0,
+        "unacknowledged_verificado": false,
+        "amqp_check_queue_ready": 0,
+        "amqp_check_queue_consumers": 0,
+        "management_http_ready": null,
+        "management_http_unacknowledged": null,
+        "management_http_consumers": null,
+        "divergencia_consumidores": false,
+        "divergencia_messages_ready": false,
+        "observacao_consumidores": null,
+        "observacao_messages_ready": null,
+        "motivo_fallback_management": "HTTP_401",
+        "observacao_unacknowledged": "nao_verificado_amqp_check_queue_nao_informa_messages_unacknowledged"
+      }
+    }
+  ],
+  "workers": {
+    "reservas": {
+      "status": "gracioso",
+      "saida_graciosa": true
+    },
+    "notificacoes": {
+      "status": "gracioso",
+      "saida_graciosa": true
+    }
+  },
+  "logs": {
+    "publicacoes_falhas": 0,
+    "retries_consumo": 0,
+    "quarentena": 0,
+    "erros_consumidor": 0,
+    "duplicados": 0
+  },
+  "limpeza": "confirmada",
+  "k6": {
+    "code": 0,
+    "signal": null
+  },
+  "gate": {
+    "leituras": 5701,
+    "escritas": 300,
+    "respostas_200": 5701,
+    "respostas_201": 300,
+    "recusadas_gate": 0,
+    "falhas_upstream": 0
+  },
+  "http": {
+    "http_reqs": {
+      "count": 6001,
+      "rate": 99.98868466661492
+    },
+    "http_req_duration": {
+      "p(99)": 34.4469,
+      "max": 73.7802,
+      "avg": 13.214862206298923,
+      "med": 11.9502,
+      "p(95)": 24.8838
+    },
+    "http_req_failed": {
+      "fails": 6001,
+      "passes": 0,
+      "thresholds": {
+        "rate==0": false
+      },
+      "value": 0
+    },
+    "dropped_iterations": {
+      "count": 0,
+      "rate": 0,
+      "thresholds": {
+        "count==0": false
+      }
+    },
+    "respostas_inesperadas": {
+      "rate": 0,
+      "count": 0,
+      "thresholds": {
+        "count==0": false
+      }
+    },
+    "leituras": {
+      "count": 5701,
+      "rate": 94.99008353347303
+    },
+    "escritas": {
+      "count": 300,
+      "rate": 4.9986011331418885
+    },
+    "criadas": {
+      "count": 300,
+      "rate": 4.9986011331418885
+    },
+    "latencia_leitura_ms": {
+      "max": 73.7802,
+      "avg": 12.283327433783503,
+      "med": 11.7841,
+      "p(95)": 16.3578,
+      "p(99)": 19.4162
+    },
+    "latencia_escrita_ms": {
+      "avg": 30.917127999999998,
+      "med": 29.890500000000003,
+      "p(95)": 40.94142000000001,
+      "p(99)": 51.371477,
+      "max": 55.8165
+    }
+  },
+  "criterios_http_ok": true,
+  "integracao": {
+    "reservas": 300,
+    "eventos": 300,
+    "publicados": 300,
+    "avisos": 300,
+    "retries": 0,
+    "quarentena": 0
+  },
+  "latencias_mensageria": {
+    "outbox_ate_publicacao_ms": {
+      "amostras": 300,
+      "p50": 1000,
+      "p95": 2000,
+      "p99": 2000,
+      "max": 2000
+    },
+    "outbox_ate_aviso_ms": {
+      "amostras": 300,
+      "p50": 1000,
+      "p95": 2000,
+      "p99": 2000,
+      "max": 2000
+    },
+    "nota": "Diferenças entre timestamps do banco; não representam a latência exata de ACK."
+  },
+  "drenagem_apos_http_ms": 618,
+  "apis_encerradas": true
+}

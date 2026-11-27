@@ -1,0 +1,71 @@
+{
+  "tipo": "comparacao_escalabilidade_horizontal",
+  "estado": "reprovado",
+  "metodologia": "Três cenários sequenciais, 200 eventos sintéticos cada, um publicador de Reservas e consumidores independentes de Notificações concorrendo pela mesma fila isolada. Não concluir ganho se o throughput ponta a ponta não aumentar; considerar polling da outbox e publicador sequencial.",
+  "relatorios_cenarios": [
+    "C:\\Users\\wande\\sistema-reserva-salas-biblioteca\\documentos\\evidencias-middleware\\workers-load-200-2026-11-27T19-09-16-764Z-f7d3dcaa-f1a0-4737-b458-d5e150ea6c1e.json"
+  ],
+  "cenarios": [
+    {
+      "consumidores": 1,
+      "estado": "reprovado",
+      "diagnostico_falha": {
+        "etapa": "Pré-verificação PostgreSQL reservas",
+        "mensagem": "connect ECONNREFUSED 127.0.0.1:55432",
+        "codigo": "ECONNREFUSED"
+      },
+      "criados": 0,
+      "publicados": 0,
+      "consumidos": 0,
+      "throughput_ponta_a_ponta": null,
+      "throughput_consumo": null,
+      "latencia_ponta_a_ponta_ms": {
+        "media": null,
+        "p50": null,
+        "p95": null,
+        "p99": null
+      },
+      "distribuicao_por_consumidor": {},
+      "falhas": {
+        "falhas_criacao": 0,
+        "falhas_publicacao": 0,
+        "retries_outbox": 0,
+        "quarentena_outbox": 0,
+        "retries_consumo": 0,
+        "quarentena_broker": 0,
+        "erros_consumidor": 0,
+        "duplicatas_db": 0,
+        "duplicatas_reprocessadas": 0,
+        "perdas": 0,
+        "nao_processados_por_aborto": 0,
+        "falhas_deduplicacao": 0,
+        "reservas_ambiguas_recuperadas_na_limpeza": 0,
+        "eventos_com_falha": 200,
+        "taxa_falha_pct": 100
+      },
+      "encerramento_workers": {
+        "reservas": null,
+        "notificacoes": null
+      },
+      "limpeza": {
+        "estado": "nao_necessaria",
+        "motivo": "nenhuma_tentativa_de_criacao",
+        "reservas_alvo": 0,
+        "reservas_ambiguas_recuperadas": 0,
+        "eventos_alvo": 0,
+        "removidos": {
+          "avisos": 0,
+          "outbox": 0,
+          "reserva_participantes": 0,
+          "reservas": 0
+        },
+        "residuais": {
+          "avisos": 0,
+          "outbox": 0,
+          "reserva_participantes": 0,
+          "reservas": 0
+        }
+      }
+    }
+  ]
+}

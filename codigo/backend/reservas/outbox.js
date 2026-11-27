@@ -1,5 +1,5 @@
 // eventId é opcional para diagnósticos/testes direcionados; o worker usa todos os pendentes.
-export async function dispatchOne(pool, publisher, eventId = null) {
+export async function dispatchOne(pool, publisher, eventId = null, { onPublishError } = {}) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -15,10 +15,12 @@ export async function dispatchOne(pool, publisher, eventId = null) {
       ORDER BY e.criada_em, e.event_id LIMIT 1 FOR UPDATE OF e SKIP LOCKED`, [eventId]);
     if (!event) { await client.query('COMMIT'); return null; }
     let published = false;
+    let publishError;
     try {
       await publisher.publish(event.payload);
       published = true;
-    } catch {
+    } catch (error) {
+      publishError = error;
       // Quarentena persistida após cinco falhas; não há retry infinito.
       await client.query(`UPDATE reservas.outbox SET tentativas = tentativas + 1,
         proxima_tentativa_em = now() + (LEAST(60, power(2, tentativas + 1)) * interval '1 second'),
@@ -31,6 +33,10 @@ export async function dispatchOne(pool, publisher, eventId = null) {
     }
     // Crash após confirmação e antes deste commit pode reenviar o mesmo event_id.
     await client.query('COMMIT');
+    if (publishError && onPublishError) {
+      // Diagnóstico opcional: não altera o resultado nem desfaz o retry já confirmado.
+      try { onPublishError(publishError); } catch { /* O observador não controla a outbox. */ }
+    }
     return { event_id: event.event_id, publicado: published };
   } catch (error) {
     await client.query('ROLLBACK');

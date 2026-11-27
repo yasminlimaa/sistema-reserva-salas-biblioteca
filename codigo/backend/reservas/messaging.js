@@ -36,6 +36,7 @@ export function createPublisher(url) {
     let timer;
     let onReturn;
     let usedChannel;
+    let stage = 'conexao';
     // O timeout inclui conexão, declaração da topologia, buffer e confirmação.
     const operation = async () => {
       if (!channel) {
@@ -46,8 +47,10 @@ export function createPublisher(url) {
           throw new Error('PUBLICACAO_ABORTADA');
         }
         connection = opened;
+        stage = 'canal_confirmacao';
         const openedChannel = await opened.createConfirmChannel();
         openedChannel.on('error', () => {});
+        stage = 'topologia';
         await openedChannel.assertExchange(exchange, 'topic', { durable: true });
         await openedChannel.assertQueue(notificationQueue, { durable: true });
         for (const key of ['reserva.confirmada', 'reserva.cancelada', 'reserva.alterada']) {
@@ -61,6 +64,7 @@ export function createPublisher(url) {
       }
       if (ownGeneration !== generation) throw new Error('PUBLICACAO_ABORTADA');
       usedChannel = channel;
+      stage = 'publicacao_confirmacao';
       let returned = false;
       onReturn = (message) => {
         if (message.properties.messageId === payload.event_id) returned = true;
@@ -71,7 +75,8 @@ export function createPublisher(url) {
         accepted = usedChannel.publish(exchange, payload.event_type, Buffer.from(JSON.stringify(payload)), {
           persistent: true, mandatory: true, contentType: 'application/json', messageId: payload.event_id,
         }, (error) => {
-          if (error || returned) reject(new Error('PUBLICACAO_NAO_CONFIRMADA'));
+          if (error) reject(error);
+          else if (returned) reject(Object.assign(new Error('MENSAGEM_NAO_ROTEADA'), { code: 'MENSAGEM_NAO_ROTEADA' }));
           else resolve();
         });
       });
@@ -80,11 +85,13 @@ export function createPublisher(url) {
     };
     try {
       await Promise.race([operation(), new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error('TEMPO_LIMITE_AMQP')), 10_000);
+        timer = setTimeout(() => reject(Object.assign(new Error('TEMPO_LIMITE_AMQP'), { code: 'TEMPO_LIMITE_AMQP' })), 10_000);
       })]);
-    } catch {
+    } catch (error) {
       await close();
-      throw new Error('BROKER_INDISPONIVEL_OU_SEM_CONFIRMACAO');
+      const failure = new Error('BROKER_INDISPONIVEL_OU_SEM_CONFIRMACAO', { cause: error });
+      failure.stage = stage;
+      throw failure;
     } finally {
       clearTimeout(timer);
       if (usedChannel && onReturn) usedChannel.off('return', onReturn);
