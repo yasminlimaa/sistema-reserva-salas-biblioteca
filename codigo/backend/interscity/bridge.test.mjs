@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {validateMap,projectEvent,processDelivery,sendProjection} from './bridge.mjs';
+const room=randomUUID(), resource=randomUUID();
+const mapping=validateMap({[room]:resource});
+const event={event_id:randomUUID(),event_type:'reserva.confirmada',schema_version:1,reservation_id:randomUUID(),room_id:room,responsavel_id:randomUUID(),inicio:'2088-01-01T10:00:00.000Z',fim:'2088-01-01T11:00:00.000Z',occurred_at:'2026-11-27T00:00:00.000Z'};
+const msg={content:Buffer.from(JSON.stringify(event)),properties:{messageId:event.event_id}};
+test('mapeia sala, preserva intervalo e omite identidade do estudante',()=>{const p=projectEvent(event,event.event_id,mapping);assert.equal(p.uuid,resource);assert.equal(p.data.reserva_id,event.reservation_id);assert.equal(p.data.inicio,event.inicio);assert.equal(p.data.status_reserva,'confirmada');assert.equal(p.data.responsavel_id,undefined);assert.equal(projectEvent({...event,event_type:'reserva.cancelada'},event.event_id,mapping).data.status_reserva,'cancelada');});
+test('rejeita mapa ou evento invalido e nao envia sala sem mapa',()=>{assert.throws(()=>validateMap({[room]:'invalid'}));assert.throws(()=>projectEvent(event,'errado',mapping));assert.equal(projectEvent({...event,room_id:randomUUID()},event.event_id,mapping),null);});
+test('POST segue contrato verificado e ACK ocorre depois de sucesso',async()=>{const steps=[];const channel={ack:()=>steps.push('ack')};await processDelivery(channel,msg,mapping,p=>sendProjection(p,async(url,opts)=>{steps.push('post');assert.equal(url,`http://127.0.0.1:18000/adaptor/resources/${resource}/data/biblioteca_reserva`);assert.equal(JSON.parse(opts.body).data[0].event_id,event.event_id);return new Response('{}',{status:200});}));assert.deepEqual(steps,['post','ack']);});
+test('falha de envio devolve mensagem sem ACK',async()=>{let called=false;await assert.rejects(processDelivery({nack:(m,multiple,requeue)=>{assert.equal(m,msg);assert.equal(multiple,false);assert.equal(requeue,true);called=true;},ack:()=>assert.fail()},msg,mapping,async()=>{throw Error('offline');}));assert.ok(called);});

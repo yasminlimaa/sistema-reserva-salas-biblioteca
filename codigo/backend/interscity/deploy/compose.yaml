@@ -1,0 +1,299 @@
+services:
+  postgres:
+    image: docker.io/library/postgres:9.5@sha256:75ebf479151a8fd77bf2fed46ef76ce8d518c23264734c48f2d1de42b4eb40ae
+    platform: linux/amd64
+    networks:
+    - backend
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${ISC_PG_PASSWORD:?configure .env.local}
+      ISC_KONG_PASSWORD: ${ISC_KONG_PASSWORD:?configure .env.local}
+      ISC_CATALOG_PASSWORD: ${ISC_CATALOG_PASSWORD:?configure .env.local}
+      ISC_ADAPTOR_PASSWORD: ${ISC_ADAPTOR_PASSWORD:?configure .env.local}
+    volumes:
+    - pgdata:/var/lib/postgresql/data
+    - ./init-postgres.sh:/docker-entrypoint-initdb.d/10-interscity.sh:ro
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - pg_isready -h 127.0.0.1 -U postgres -d postgres
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 15s
+  rabbitmq:
+    image: docker.io/library/rabbitmq:3.6.5@sha256:0eed7d52710144f2600b99d2a467d7444d86b0434b6a515f05bebd1049fd2bac
+    platform: linux/amd64
+    networks:
+    - backend
+    hostname: rabbitmq
+    volumes:
+    - rabbitdata:/var/lib/rabbitmq
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - rabbitmqctl status >/dev/null 2>&1
+      interval: 5s
+      timeout: 15s
+      retries: 30
+      start_period: 15s
+  mongodb:
+    image: docker.io/library/mongo:3.6@sha256:146c1fd999a660e697aac40bc6da842b005c7868232eb0b7d8996c8f3545b05d
+    platform: linux/amd64
+    networks:
+    - backend
+    volumes:
+    - mongodata:/data/db
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - 'mongo --quiet --eval ''quit(db.adminCommand({ping:1}).ok === 1 ? 0 : 1)'''
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 15s
+  redis:
+    image: docker.io/library/redis:5.0.2@sha256:f57d1597d038a742dfba6acfaf48b10e6383466eea2aef95d1ee76f32633f959
+    platform: linux/amd64
+    networks:
+    - backend
+    volumes:
+    - redisdata:/data
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - redis-cli ping | grep -q PONG
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 15s
+  kong:
+    image: docker.io/library/kong:0.11.0@sha256:d24e86684ec127afed3e28fad3a7802d3f9fd4f8fcc7b3cada8e6614ddc53a24
+    platform: linux/amd64
+    networks:
+    - backend
+    - gateway
+    ports:
+    - 127.0.0.1:18000:8000
+    - 127.0.0.1:18001:8001
+    environment:
+      KONG_DATABASE: postgres
+      KONG_PG_HOST: postgres
+      KONG_PG_USER: kong
+      KONG_PG_DATABASE: kong
+      KONG_PG_PASSWORD: ${ISC_KONG_PASSWORD:?configure .env.local}
+      KONG_NGINX_DAEMON: 'off'
+      KONG_ADMIN_LISTEN: 0.0.0.0:8001
+    command:
+    - bash
+    - -c
+    - kong migrations up -v && exec kong start
+    depends_on:
+      postgres:
+        condition: service_healthy
+  resourcecataloguer:
+    image: registry.gitlab.com/interscity/interscity-platform/interscity-platform/resource-cataloguer:latest@sha256:437324cbc95d0f7ff310f01d8823400d279337a998678f76b4567cd6c0f44623
+    platform: linux/amd64
+    networks:
+    - backend
+    command:
+    - /bin/sh
+    - -c
+    - bundle exec rake db:create && bundle exec rake db:migrate && exec bundle exec puma -p 3000 -C config/puma.rb -e production
+    environment:
+      RAILS_ENV: production
+      RAILS_MAX_THREADS: '10'
+      SECRET_KEY_BASE: ${ISC_SECRET_KEY_BASE:?configure .env.local}
+      RABBITMQ_HOST: rabbitmq
+      REGISTER_METHOD: target
+      KONG_URI: http://kong:8001
+      SELF_HOST: resourcecataloguer:3000
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: '5432'
+      POSTGRES_USER: resource_cataloguer
+      POSTGRES_PASSWORD: ${ISC_CATALOG_PASSWORD:?configure .env.local}
+      REDIS_HOST: redis
+      REDIS_PORT: '6379'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      kong:
+        condition: service_started
+  resourceadaptor:
+    image: registry.gitlab.com/interscity/interscity-platform/interscity-platform/resource-adaptor:latest@sha256:9235473359577be4d87c8a5c4952ee2124d0d922c061485ba6d1b01c20b5e845
+    platform: linux/amd64
+    networks:
+    - backend
+    command:
+    - /bin/sh
+    - -c
+    - bundle exec rake db:create && bundle exec rake db:migrate && exec bundle exec puma -p 3001 -C config/puma.rb -e production
+    environment:
+      RAILS_ENV: production
+      RAILS_MAX_THREADS: '10'
+      SECRET_KEY_BASE: ${ISC_SECRET_KEY_BASE:?configure .env.local}
+      RABBITMQ_HOST: rabbitmq
+      REGISTER_METHOD: target
+      KONG_URI: http://kong:8001
+      SELF_HOST: resourceadaptor:3001
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: '5432'
+      POSTGRES_USER: resource_adaptor
+      POSTGRES_PASSWORD: ${ISC_ADAPTOR_PASSWORD:?configure .env.local}
+      CATALOGUER_HOST: kong:8000/catalog
+      ADAPTOR_HOST: kong:8000/adaptor
+      REDIS_HOST: redis://redis
+      REDIS_PORT: '6379'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      kong:
+        condition: service_started
+  resourceadaptor-sidekiq:
+    image: registry.gitlab.com/interscity/interscity-platform/interscity-platform/resource-adaptor:latest@sha256:9235473359577be4d87c8a5c4952ee2124d0d922c061485ba6d1b01c20b5e845
+    platform: linux/amd64
+    networks:
+    - backend
+    command:
+    - bundle
+    - exec
+    - sidekiq
+    - -C
+    - config/sidekiq.yml
+    environment:
+      RAILS_ENV: production
+      RAILS_MAX_THREADS: '10'
+      SECRET_KEY_BASE: ${ISC_SECRET_KEY_BASE:?configure .env.local}
+      RABBITMQ_HOST: rabbitmq
+      REGISTER_METHOD: none
+      KONG_URI: http://kong:8001
+      SELF_HOST: resourceadaptor-sidekiq:3001
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: '5432'
+      POSTGRES_USER: resource_adaptor
+      POSTGRES_PASSWORD: ${ISC_ADAPTOR_PASSWORD:?configure .env.local}
+      CATALOGUER_HOST: kong:8000/catalog
+      ADAPTOR_HOST: kong:8000/adaptor
+      REDIS_HOST: redis://redis
+      REDIS_PORT: '6379'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      kong:
+        condition: service_started
+      resourceadaptor:
+        condition: service_started
+  datacollector:
+    image: registry.gitlab.com/interscity/interscity-platform/interscity-platform/data-collector:latest@sha256:b2894d2fbaf96a6db508c797acd9881a788e46543e0553c9d06b39807e9a49b0
+    platform: linux/amd64
+    networks:
+    - backend
+    command:
+    - /bin/sh
+    - -c
+    - bundle exec rake db:mongoid:remove_indexes db:mongoid:create_indexes && exec bundle exec puma -p 3002 -C config/puma.rb
+      -e production
+    environment:
+      RAILS_ENV: production
+      RAILS_MAX_THREADS: '10'
+      SECRET_KEY_BASE: ${ISC_SECRET_KEY_BASE:?configure .env.local}
+      RABBITMQ_HOST: rabbitmq
+      REGISTER_METHOD: target
+      KONG_URI: http://kong:8001
+      SELF_HOST: datacollector:3002
+      MONGO_HOST: mongodb
+      MONGO_PORT: '27017'
+      MONGO_CACHE_HOST: mongodb
+      MONGO_CACHE_PORT: '27017'
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      kong:
+        condition: service_started
+  resourcediscoverer:
+    image: registry.gitlab.com/interscity/interscity-platform/interscity-platform/resource-discoverer:latest@sha256:9315a24fd359d1de203af2669687cabbb0a189a1cfe26c3f251052d3b33866dd
+    platform: linux/amd64
+    networks:
+    - backend
+    command:
+    - bundle
+    - exec
+    - puma
+    - -p
+    - '3004'
+    - -C
+    - config/puma.rb
+    - -e
+    - production
+    environment:
+      RAILS_ENV: production
+      RAILS_MAX_THREADS: '10'
+      SECRET_KEY_BASE: ${ISC_SECRET_KEY_BASE:?configure .env.local}
+      RABBITMQ_HOST: rabbitmq
+      REGISTER_METHOD: target
+      KONG_URI: http://kong:8001
+      SELF_HOST: resourcediscoverer:3004
+      CATALOGUER_HOST: kong:8000/catalog
+      DATACOLLECTOR_HOST: kong:8000/collector
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      kong:
+        condition: service_started
+  actuatorcontroller:
+    image: registry.gitlab.com/interscity/interscity-platform/interscity-platform/actuator-controller:latest@sha256:ab1693bc9a0f19144ef27fe7c9e70b501fcdea0aba6c59ad63c01ac2823ee92a
+    platform: linux/amd64
+    networks:
+    - backend
+    command:
+    - bundle
+    - exec
+    - puma
+    - -p
+    - '3003'
+    - -C
+    - config/puma.rb
+    - -e
+    - production
+    environment:
+      RAILS_ENV: production
+      RAILS_MAX_THREADS: '10'
+      SECRET_KEY_BASE: ${ISC_SECRET_KEY_BASE:?configure .env.local}
+      RABBITMQ_HOST: rabbitmq
+      REGISTER_METHOD: target
+      KONG_URI: http://kong:8001
+      SELF_HOST: actuatorcontroller:3003
+      MONGO_HOST: mongodb
+      MONGO_PORT: '27017'
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      kong:
+        condition: service_started
+networks:
+  backend:
+    driver: bridge
+    internal: true
+  gateway:
+    driver: bridge
+volumes:
+  pgdata: {}
+  mongodata: {}
+  rabbitdata: {}
+  redisdata: {}
