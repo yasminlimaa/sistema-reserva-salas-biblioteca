@@ -12,6 +12,28 @@ const env = {
   DEMO_TOKEN_FUNCIONARIO: 'f'.repeat(64),
 };
 
+test('cadastro público recusa funcionário e UUID escolhido sem acessar o banco', async (t) => {
+  let acessos = 0;
+  const pool = { async connect() { acessos++; throw new Error('Acesso inesperado'); } };
+  const app = buildApp({ pool, directory: createDemoAdapter(env) });
+  t.after(() => app.close());
+  const payload = {
+    perfil: 'funcionario', nome: 'Servidor Teste', matricula: '1234567',
+    unidade: 'Biblioteca', email: 'servidor@ufma.br', senha: 'senhaSegura123',
+  };
+  const funcionario = await app.inject({ method: 'POST', url: '/auth/cadastro', payload });
+  assert.equal(funcionario.statusCode, 403);
+  assert.equal(funcionario.json().codigo, 'CADASTRO_RESTRITO');
+  assert.equal(funcionario.json().token, undefined);
+  const forjado = await app.inject({ method: 'POST', url: '/auth/cadastro', payload: {
+    ...payload, perfil: 'discente', email: 'aluno@discente.ufma.br', matricula: '2024009999',
+    usuario_id: students[0].id,
+  } });
+  assert.equal(forjado.statusCode, 400);
+  assert.equal(forjado.json().token, undefined);
+  assert.equal(acessos, 0);
+});
+
 // Simula o banco PostgreSQL de Usuários em memória para testes rápidos de API.
 function createMemoryPool(seed = []) {
   const users = new Map(seed.map((user) => [user.usuario_id, {
@@ -139,7 +161,7 @@ test('API de Usuários valida regras de cadastro institucional e autenticação'
   assert.equal(emailInvalido.statusCode, 400);
   assert.equal(emailInvalido.json().codigo, 'EMAIL_INVALIDO');
 
-  // 3. Rejeita cadastro de funcionário com matrícula fora de 7 dígitos (SIAPE)
+  // 3. Cadastro público não concede perfil de funcionário.
   const siapeInvalido = await app.inject({
     method: 'POST',
     url: '/auth/cadastro',
@@ -152,8 +174,8 @@ test('API de Usuários valida regras de cadastro institucional e autenticação'
       senha: 'senhaSegura123',
     },
   });
-  assert.equal(siapeInvalido.statusCode, 400);
-  assert.equal(siapeInvalido.json().codigo, 'MATRICULA_INVALIDA');
+  assert.equal(siapeInvalido.statusCode, 403);
+  assert.equal(siapeInvalido.json().codigo, 'CADASTRO_RESTRITO');
 
   // 4. Cadastro válido cria usuário com senha criptografada (sem expor senha_hash) e retorna sessão
   const cadastroOk = await app.inject({
@@ -174,6 +196,7 @@ test('API de Usuários valida regras de cadastro institucional e autenticação'
   assert.equal(body.usuario.email, 'pedro.silva@discente.ufma.br');
   assert.equal(body.usuario.senha_hash, undefined);
   assert.ok(body.token);
+  assert.match(body.usuario.id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
 
   // 5. E-mail ou matrícula duplicados retornam 409
   const duplicado = await app.inject({

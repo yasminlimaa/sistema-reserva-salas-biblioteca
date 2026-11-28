@@ -8,7 +8,7 @@ export default function HistoricoChavesModal({ chaveData, onClose }) {
       <div className="modal-content" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h3 className="modal-title">Histórico de Uso - {chaveData.sala}</h3>
-          <button className="modal-close" onClick={onClose}>&times;</button>
+          <button type="button" aria-label="Fechar histórico" className="modal-close" onClick={onClose}>&times;</button>
         </div>
 
         <div style={{ marginBottom: '16px', fontSize: '14px', color: '#55615B' }}>

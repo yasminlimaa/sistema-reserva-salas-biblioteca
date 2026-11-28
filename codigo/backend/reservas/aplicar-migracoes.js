@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { migrationHashes } from '../migration-hash.mjs';
 import { readFile } from 'node:fs/promises';
 import { createPool, describeDatabaseError } from './db.js';
 
@@ -18,7 +18,8 @@ async function main() {
       to_regclass('reservas.reserva_participantes') AS participantes`);
     const sources = await Promise.all(files.map(async (name) => {
       const sql = await readFile(new URL(`./migrations/${name}`, import.meta.url), 'utf8');
-      return { name, sql, hash: createHash('sha256').update(sql).digest('hex') };
+      const hashes = migrationHashes(sql);
+      return { name, sql, hash: hashes[0], hashes };
     }));
     if (!!existing.reservas !== !!existing.participantes) throw new Error('BASE_INCOMPLETA');
     if (!existing.reservas) await client.query(sources[0].sql);
@@ -32,7 +33,7 @@ async function main() {
     for (const source of sources) {
       const { rows: [applied] } = await client.query('SELECT sha256 FROM reservas.migracoes WHERE arquivo = $1', [source.name]);
       if (applied) {
-        if (applied.sha256 !== source.hash) throw new Error('MIGRACAO_ALTERADA');
+        if (!source.hashes.includes(applied.sha256)) throw new Error('MIGRACAO_ALTERADA');
         continue;
       }
       // A base 001 já pode ter sido aplicada pelo SQL Editor; foi conferida acima.

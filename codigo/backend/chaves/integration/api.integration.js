@@ -11,6 +11,8 @@ test('API de Chaves com PostgreSQL real e credencial própria', async (t) => {
   const admin = createPool();
   const appEnv = parseEnv(await readFile('.env.app', 'utf8'));
   const runtime = createPool({ ...process.env, ...appEnv });
+  // Uma conexão basta: retirada não pode pedir outra conexão antes do commit.
+  runtime.options.max = 1;
   const reservationId = randomUUID();
   const reservation = {
     reserva_id: reservationId,
@@ -58,6 +60,9 @@ test('API de Chaves com PostgreSQL real e credencial própria', async (t) => {
       payload: { operador: 'Balcão Central' },
     });
     assert.equal(w.statusCode, 201);
+    assert.equal(w.json().status, 'retirada');
+    assert.equal(w.json().historico.length, 2);
+    assert.equal(w.json().historico[1].acao, 'Retirada da chave realizada');
 
     const r = await app.inject({
       method: 'POST',

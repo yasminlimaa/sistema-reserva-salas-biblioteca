@@ -1,0 +1,159 @@
+{
+    "metrics": {
+        "http_req_sending": {
+            "avg": 0.0701045,
+            "min": 0.053334,
+            "med": 0.0701045,
+            "max": 0.086875,
+            "p(95)": 0.08519795,
+            "p(99)": 0.08653959
+        },
+        "iterations": {
+            "count": 2,
+            "rate": 0.7215469567303905
+        },
+        "instancia_3001": {
+            "count": 1,
+            "rate": 0.36077347836519524
+        },
+        "http_req_blocked": {
+            "max": 2.117084,
+            "p(95)": 2.1103298,
+            "p(99)": 2.11573316,
+            "avg": 2.049542,
+            "min": 1.982,
+            "med": 2.049542
+        },
+        "conflitos": {
+            "rate": 0.36077347836519524,
+            "count": 1,
+            "thresholds": {
+                "count==1": false
+            }
+        },
+        "http_req_tls_handshaking": {
+            "p(99)": 0,
+            "avg": 0,
+            "min": 0,
+            "med": 0,
+            "max": 0,
+            "p(95)": 0
+        },
+        "iteration_duration": {
+            "med": 2770.4109805,
+            "max": 2771.679084,
+            "p(95)": 2771.5522736499997,
+            "p(99)": 2771.65372193,
+            "avg": 2770.4109805,
+            "min": 2769.142877
+        },
+        "http_req_duration": {
+            "min": 2766.23046,
+            "med": 2767.5333140000002,
+            "max": 2768.836168,
+            "p(95)": 2768.7058825999998,
+            "p(99)": 2768.8101109199997,
+            "avg": 2767.5333140000002
+        },
+        "http_req_failed": {
+            "passes": 0,
+            "fails": 2,
+            "value": 0
+        },
+        "vus": {
+            "min": 2,
+            "max": 2,
+            "value": 2
+        },
+        "inesperados": {
+            "count": 0,
+            "rate": 0,
+            "thresholds": {
+                "count==0": false
+            }
+        },
+        "vus_max": {
+            "value": 2,
+            "min": 2,
+            "max": 2
+        },
+        "http_req_connecting": {
+            "avg": 0.861937,
+            "min": 0.848791,
+            "med": 0.861937,
+            "max": 0.875083,
+            "p(95)": 0.8737684,
+            "p(99)": 0.87482008
+        },
+        "http_reqs": {
+            "count": 2,
+            "rate": 0.7215469567303905
+        },
+        "http_req_waiting": {
+            "p(99)": 2767.41560633,
+            "avg": 2766.6530844999997,
+            "min": 2765.875001,
+            "med": 2766.6530844999997,
+            "max": 2767.431168,
+            "p(95)": 2767.35335965
+        },
+        "instancia_3006": {
+            "count": 1,
+            "rate": 0.36077347836519524
+        },
+        "data_received": {
+            "count": 1070,
+            "rate": 386.0276218507589
+        },
+        "http_req_receiving": {
+            "min": 0.302125,
+            "med": 0.810125,
+            "max": 1.318125,
+            "p(95)": 1.267325,
+            "p(99)": 1.307965,
+            "avg": 0.810125
+        },
+        "checks": {
+            "passes": 2,
+            "fails": 0,
+            "thresholds": {
+                "rate==1": false
+            },
+            "value": 1
+        },
+        "http_req_duration{expected_response:true}": {
+            "p(99)": 2768.8101109199997,
+            "avg": 2767.5333140000002,
+            "min": 2766.23046,
+            "med": 2767.5333140000002,
+            "max": 2768.836168,
+            "p(95)": 2768.7058825999998
+        },
+        "reservas_criadas": {
+            "count": 1,
+            "rate": 0.36077347836519524,
+            "thresholds": {
+                "count==1": false
+            }
+        },
+        "data_sent": {
+            "count": 976,
+            "rate": 352.11491488443056
+        }
+    },
+    "root_group": {
+        "name": "",
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e",
+        "groups": {},
+        "checks": {
+                "criação ou conflito esperado": {
+                    "name": "criação ou conflito esperado",
+                    "path": "::criação ou conflito esperado",
+                    "id": "034c4f9cd7413e11ad20eec4f6f574b6",
+                    "passes": 2,
+                    "fails": 0
+                }
+            }
+    }
+}

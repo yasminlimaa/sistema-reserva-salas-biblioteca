@@ -46,8 +46,20 @@ export function createRepository(pool) {
   return {
     readByReservation,
 
-    async getStatusForReservation(reservationId, reservation = null, now = new Date()) {
-      const { delivery, movements } = await readByReservation(reservationId);
+    blockCancellation(reservationId) {
+      return transaction(async (client) => {
+        await lockKeyResources(client, reservationId, null);
+        const { rows: [delivery] } = await client.query('SELECT status FROM chaves.entregas WHERE reserva_id = $1', [reservationId]);
+        if (delivery?.status === 'retirada') {
+          throw new ServiceError(409, 'CHAVE_NAO_DEVOLVIDA', 'Devolva a chave antes de cancelar a reserva.');
+        }
+        await client.query('INSERT INTO chaves.bloqueios_cancelamento (reserva_id) VALUES ($1) ON CONFLICT DO NOTHING', [reservationId]);
+        return { reserva_id: reservationId, retirada_bloqueada: true };
+      });
+    },
+
+    async getStatusForReservation(reservationId, reservation = null, now = new Date(), client = pool) {
+      const { delivery, movements } = await readByReservation(reservationId, client);
       const fimPrevisto = reservation?.fim || delivery?.fim_previsto;
       const inicioPrevisto = reservation?.inicio || delivery?.inicio_previsto;
       const state = computeKeyState(delivery, fimPrevisto, now);
@@ -98,6 +110,8 @@ export function createRepository(pool) {
           throw new ServiceError(422, 'RESERVA_NAO_CONFIRMADA', 'Só é possível retirar a chave de uma reserva confirmada.');
         }
         await lockKeyResources(client, reservation.reserva_id, reservation.sala_id);
+        const { rows: blocked } = await client.query('SELECT reserva_id FROM chaves.bloqueios_cancelamento WHERE reserva_id = $1', [reservation.reserva_id]);
+        if (blocked.length) throw new ServiceError(409, 'CANCELAMENTO_EM_ANDAMENTO', 'A retirada está bloqueada por cancelamento da reserva.');
 
         const { rows: [existing] } = await client.query(
           'SELECT status FROM chaves.entregas WHERE reserva_id = $1 FOR UPDATE',
@@ -152,7 +166,7 @@ export function createRepository(pool) {
           null,
         ]);
 
-        return this.getStatusForReservation(reservation.reserva_id, reservation);
+        return this.getStatusForReservation(reservation.reserva_id, reservation, new Date(), client);
       });
     },
 

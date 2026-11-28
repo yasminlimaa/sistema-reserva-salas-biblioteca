@@ -42,7 +42,7 @@ export function createRepository(pool) {
   return {
     async register(input) {
       return transaction(async (client) => {
-        const id = input.usuario_id || randomUUID();
+        const id = randomUUID();
         await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`usuario:email:${input.email}`]);
         await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`usuario:matricula:${input.matricula}`]);
         const { rows: [created] } = await client.query(`

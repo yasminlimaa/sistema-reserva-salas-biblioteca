@@ -1,10 +1,7 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useCallback, useRef } from 'react'
 import HistoricoChavesModal from '../components/HistoricoChavesModal'
-import { 
-  listarServicoChavesDoDia, 
-  registrarRetiradaChave, 
-  registrarDevolucaoChave 
-} from '../services/reservas/index.js'
+import { chavesProvider } from '../services/chaves/index.js'
+import { hojeBibliotecaISO } from '../lib/datas.js'
 import './ServicoChaves.css'
 import './ServicoChavesData.css'
 
@@ -15,47 +12,68 @@ const somarDias = (iso, dias) => {
   return hojeLocal(new Date(ano, mes - 1, dia + dias))
 }
 
-export default function ServicoChaves({ usuario }) {
-  const perfilAtual = usuario?.perfil || localStorage.getItem('user_perfil') || 'funcionario'
-  const isFuncionario = perfilAtual === 'funcionario'
+export default function ServicoChaves({ usuario, token }) {
+  const isFuncionario = usuario?.perfil === 'funcionario'
 
   const [chaves, setChaves] = useState([])
   const [carregando, setCarregando] = useState(true)
   const [buscaMatricula, setBuscaMatricula] = useState('')
   const [modalItem, setModalItem] = useState(null)
-  const [data, setData] = useState(hojeLocal)
+  const [data, setData] = useState(hojeBibliotecaISO)
 
-  const carregarChaves = async () => {
+  const [erro, setErro] = useState('')
+  const [mensagem, setMensagem] = useState('')
+  const [salvando, setSalvando] = useState(false)
+  const operacao = useRef(false)
+  const consulta = useRef(0)
+
+  const carregarChaves = useCallback(async (sinal) => {
+    if (!isFuncionario) return
+    const atual = ++consulta.current
     setCarregando(true)
+    setErro('')
     try {
-      const lista = await listarServicoChavesDoDia(data)
-      setChaves(lista)
+      const lista = await chavesProvider.listar({ data, token, sinal })
+      if (atual === consulta.current) setChaves(lista)
     } catch (err) {
-      console.error('Erro ao carregar claviculário:', err)
+      if (atual === consulta.current && err?.name !== 'AbortError') { setChaves([]); setErro(err.message) }
     } finally {
-      setCarregando(false)
+      if (atual === consulta.current) setCarregando(false)
     }
-  }
+  }, [data, token, isFuncionario])
 
   useEffect(() => {
-    carregarChaves()
-    const interval = setInterval(carregarChaves, 60000)
-    return () => clearInterval(interval)
-  }, [data])
+    const controller = new AbortController()
+    setModalItem(null)
+    setMensagem('')
+    setChaves([])
+    carregarChaves(controller.signal)
+    const interval = setInterval(() => carregarChaves(controller.signal), 60000)
+    return () => { consulta.current++; controller.abort(); clearInterval(interval) }
+  }, [carregarChaves])
 
-  const handleRegistrarRetirada = async (reservaId) => {
-    if (!reservaId) return
-    const operador = usuario?.nome || usuario?.email || 'Funcionário Balcão'
-    await registrarRetiradaChave(reservaId, operador)
-    await carregarChaves()
+  async function movimentar(item, devolver = false) {
+    if (operacao.current || !item.reservaId) return
+    operacao.current = true
+    setSalvando(true)
+    setMensagem('')
+    setErro('')
+    try {
+      await (devolver ? chavesProvider.devolver : chavesProvider.retirar)({ id: item.reservaId, token, usuario })
+      setMensagem(devolver ? 'Devolução registrada.' : 'Retirada registrada.')
+      await carregarChaves()
+    } catch (err) { setErro(err.message) }
+    finally { operacao.current = false; setSalvando(false) }
   }
 
-  const handleRegistrarDevolucao = async (item) => {
-    if (!item.reservaId) return
-    const operador = usuario?.nome || usuario?.email || 'Funcionário Balcão'
-    const comAtraso = item.status === 'atrasada'
-    await registrarDevolucaoChave(item.reservaId, operador, comAtraso)
-    await carregarChaves()
+  async function mostrarHistorico(item) {
+    if (operacao.current) return
+    operacao.current = true
+    setSalvando(true)
+    setErro('')
+    try { setModalItem(await chavesProvider.historico({ item, token })) }
+    catch (err) { setErro(err.message) }
+    finally { operacao.current = false; setSalvando(false) }
   }
 
   const chavesFiltradas = chaves.filter(
@@ -67,10 +85,12 @@ export default function ServicoChaves({ usuario }) {
 
   // Totais calculados considerando a presença física no claviculário da recepção:
   // Chaves na recepção = Sem reserva + Aguardando retirada + Devolvidas
-  const totalNaRecepcao = chaves.filter((c) => c.status === 'na-recepcao' || c.status === 'devolvida').length
-  const totalRetiradas = chaves.filter((c) => c.status === 'retirada').length
-  const totalAtrasadas = chaves.filter((c) => c.status === 'atrasada').length
-  const totalReservasDia = chaves.filter((c) => c.temReserva).length
+  const salasRetidas = new Set(chaves.filter(c => c.status === 'retirada' || c.status === 'atrasada').map(c => c.salaId))
+  const salasAtrasadas = new Set(chaves.filter(c => c.status === 'atrasada').map(c => c.salaId))
+  const totalNaRecepcao = new Set(chaves.map(c => c.salaId)).size - salasRetidas.size
+  const totalRetiradas = salasRetidas.size - salasAtrasadas.size
+  const totalAtrasadas = salasAtrasadas.size
+  const totalReservasDia = chaves.filter(c => c.temReserva).length
 
   if (!isFuncionario) {
     return (
@@ -90,7 +110,7 @@ export default function ServicoChaves({ usuario }) {
       {/* Topo / Header */}
       <div className="chaves-header">
         <div className="chaves-title-group">
-          <h1 className="chaves-heading">{data === hojeLocal() ? 'Chaves de hoje' : 'Chaves do dia'}</h1>
+          <h1 className="chaves-heading">{data === hojeBibliotecaISO() ? 'Chaves de hoje' : 'Chaves do dia'}</h1>
         </div>
 
         <div className="chaves-data-controle">
@@ -99,6 +119,7 @@ export default function ServicoChaves({ usuario }) {
             <button
               type="button"
               className="chaves-data-seta"
+              disabled={salvando}
               aria-label="Dia anterior"
               onClick={() => setData((atual) => somarDias(atual, -1))}
             >
@@ -107,6 +128,7 @@ export default function ServicoChaves({ usuario }) {
               </svg>
             </button>
             <input
+              disabled={salvando}
               type="date"
               className="chaves-data-input"
               value={data}
@@ -116,6 +138,7 @@ export default function ServicoChaves({ usuario }) {
             <button
               type="button"
               className="chaves-data-seta"
+              disabled={salvando}
               aria-label="Próximo dia"
               onClick={() => setData((atual) => somarDias(atual, 1))}
             >
@@ -124,8 +147,8 @@ export default function ServicoChaves({ usuario }) {
               </svg>
             </button>
           </div>
-          {data !== hojeLocal() && (
-            <button type="button" className="chaves-data-hoje" onClick={() => setData(hojeLocal())}>
+          {data !== hojeBibliotecaISO() && (
+            <button type="button" className="chaves-data-hoje" disabled={salvando} onClick={() => setData(hojeBibliotecaISO())}>
               Voltar para hoje
             </button>
           )}
@@ -141,33 +164,35 @@ export default function ServicoChaves({ usuario }) {
               value={buscaMatricula}
               onChange={(e) => setBuscaMatricula(e.target.value)}
             />
-            <button className="chaves-search-button" type="button" onClick={carregarChaves}>
+            <button className="chaves-search-button" type="button" onClick={() => carregarChaves()}>
               Buscar
             </button>
           </div>
         </div>
       </div>
 
+      {erro && <p role="alert">{erro}</p>}
+      {mensagem && <p role="status">{mensagem}</p>}
       {/* Cards do Claviculário (Visão Global de 6 Chaves) */}
       <div className="chaves-summary-grid">
         <div className="summary-card">
           <span className="summary-card-label">Na recepção</span>
-          <span className="summary-card-value">{totalNaRecepcao}</span>
+          <span className="summary-card-value">{erro || carregando ? '—' : totalNaRecepcao}</span>
         </div>
 
         <div className="summary-card">
           <span className="summary-card-label">Retiradas agora</span>
-          <span className="summary-card-value">{totalRetiradas}</span>
+          <span className="summary-card-value">{erro || carregando ? '—' : totalRetiradas}</span>
         </div>
 
         <div className="summary-card alert">
           <span className="summary-card-label">Devolução atrasada</span>
-          <span className="summary-card-value">{totalAtrasadas}</span>
+          <span className="summary-card-value">{erro || carregando ? '—' : totalAtrasadas}</span>
         </div>
 
         <div className="summary-card">
           <span className="summary-card-label">Reservas no dia</span>
-          <span className="summary-card-value">{totalReservasDia}</span>
+          <span className="summary-card-value">{erro || carregando ? '—' : totalReservasDia}</span>
         </div>
       </div>
 
@@ -235,32 +260,36 @@ export default function ServicoChaves({ usuario }) {
                     <td className="action-cell">
                       {item.status === 'atrasada' && (
                         <button
+                          disabled={salvando || carregando || Boolean(erro)}
                           className="btn-action danger"
-                          onClick={() => handleRegistrarDevolucao(item)}
+                          onClick={() => movimentar(item, true)}
                         >
                           Registrar devolução
                         </button>
                       )}
                       {item.status === 'retirada' && (
                         <button
+                          disabled={salvando || carregando || Boolean(erro)}
                           className="btn-action secondary"
-                          onClick={() => handleRegistrarDevolucao(item)}
+                          onClick={() => movimentar(item, true)}
                         >
                           Registrar devolução
                         </button>
                       )}
                       {item.status === 'na-recepcao' && item.temReserva && (
                         <button
+                          disabled={salvando || carregando || Boolean(erro)}
                           className="btn-action primary"
-                          onClick={() => handleRegistrarRetirada(item.reservaId)}
+                          onClick={() => movimentar(item)}
                         >
                           Registrar retirada
                         </button>
                       )}
                       {(item.status === 'devolvida' || (!item.temReserva && item.status === 'na-recepcao')) && (
                         <button
+                          disabled={salvando || carregando || Boolean(erro)}
                           className="btn-action secondary"
-                          onClick={() => setModalItem(item)}
+                          onClick={() => mostrarHistorico(item)}
                         >
                           Ver histórico
                         </button>

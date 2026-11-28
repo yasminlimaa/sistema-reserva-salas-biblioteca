@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import Dialogo from '../components/Dialogo.jsx'
-import { formatarData, horaDe } from '../lib/datas.js'
-import { cancelarReservaDemo, listarTodasReservas, statusChaveDaReserva } from '../services/reservas/index.js'
+import { formatarData, horaDe, hojeBibliotecaISO } from '../lib/datas.js'
+import { statusChaveDaReserva } from '../services/reservas/index.js'
+import { minhasReservasProvider } from '../services/minhas-reservas/index.js'
 import './GestaoReservas.css'
 
 const ROTULO_CHAVE = {
@@ -23,41 +24,43 @@ function somarDias(iso, dias) {
   return hojeLocal(new Date(ano, mes - 1, dia + dias))
 }
 
-function agoraLocal(d = new Date()) {
-  return `${hojeLocal(d)}T${p(d.getHours())}:${p(d.getMinutes())}`
-}
-
-export default function GestaoReservas({ usuario }) {
-  const [data, setData] = useState(hojeLocal)
+export default function GestaoReservas({ usuario, token }) {
+  const [data, setData] = useState(hojeBibliotecaISO)
   const [reservas, setReservas] = useState(null)
   const [mensagem, setMensagem] = useState('')
   const [erro, setErro] = useState('')
   const [cancelando, setCancelando] = useState(null)
   const [paraCancelar, setParaCancelar] = useState(null)
 
-  const carregar = useCallback(async () => {
-    const lista = await listarTodasReservas(data)
-    setReservas(
-      lista.map((r) => ({
-        ...r,
-        responsavelNome: r.participantes.find((x) => x.id === r.responsavelId)?.nome ?? 'Responsável',
-        chave: statusChaveDaReserva(r),
-      })),
-    )
-  }, [data])
-
   useEffect(() => {
+    if (usuario.perfil !== 'funcionario') return
+    const controller = new AbortController()
+    let ativa = true
     setReservas(null)
-    carregar().catch(() => setErro('Não foi possível carregar as reservas.'))
-  }, [carregar])
+    setErro('')
+    setMensagem('')
+    setParaCancelar(null)
+    minhasReservasProvider.listar({ usuario, token, data, sinal: controller.signal }).then((lista) => {
+      if (!ativa) return
+      setReservas(lista.map((r) => ({
+        ...r,
+        responsavelNome: r.participantes.find((x) => x.id === r.responsavelId)?.nome ?? r.responsavelId,
+        chave: minhasReservasProvider.nome === 'mock' ? statusChaveDaReserva(r) : null,
+      })))
+    }).catch((err) => {
+      if (ativa && err?.name !== 'AbortError') setErro(err.message || 'Não foi possível carregar as reservas.')
+    })
+    return () => { ativa = false; controller.abort() }
+  }, [data, usuario, token])
 
   async function cancelar(reserva) {
+    if (cancelando || usuario.perfil !== 'funcionario') return
     setCancelando(reserva.id)
     setMensagem('')
     setErro('')
     try {
-      await cancelarReservaDemo(reserva.id, usuario)
-      await carregar()
+      const cancelada = await minhasReservasProvider.cancelar({ reservaId: reserva.id, usuario, token })
+      setReservas((lista) => lista?.map((r) => r.id === reserva.id ? { ...r, ...cancelada, salaNome: r.salaNome } : r) ?? null)
       setMensagem('Reserva cancelada. O horário foi liberado.')
     } catch (err) {
       setErro(err.message || 'Não foi possível cancelar a reserva.')
@@ -66,9 +69,7 @@ export default function GestaoReservas({ usuario }) {
     }
   }
 
-  if (reservas === null) return <p className="gestao-carregando">Carregando reservas…</p>
-
-  const agora = agoraLocal()
+  if (usuario.perfil !== 'funcionario') return <p role="alert">A gestão de reservas é exclusiva para funcionários.</p>
 
   return (
     <div className="gestao">
@@ -96,7 +97,7 @@ export default function GestaoReservas({ usuario }) {
               type="date"
               className="input"
               value={data}
-              onChange={(e) => setData(e.target.value)}
+              onChange={(e) => { if (e.target.value) setData(e.target.value) }}
               aria-label="Data das reservas"
             />
             <button
@@ -116,7 +117,7 @@ export default function GestaoReservas({ usuario }) {
       {mensagem && <p className="gestao-sucesso" role="status">{mensagem}</p>}
       {erro && <p className="gestao-erro" role="alert">{erro}</p>}
 
-      {reservas.length === 0 ? (
+      {reservas === null ? (!erro && <p className="gestao-carregando">Carregando reservas…</p>) : reservas.length === 0 ? (
         <p className="gestao-vazio">Nenhuma reserva nesta data.</p>
       ) : (
         <div className="gestao-tabela-wrap">
@@ -134,7 +135,7 @@ export default function GestaoReservas({ usuario }) {
             </thead>
             <tbody>
               {reservas.map((r) => {
-                const podeCancelar = r.status === 'confirmada' && r.fim > agora
+                const podeCancelar = r.status === 'confirmada'
                 return (
                   <tr key={r.id}>
                     <td><strong>{r.salaNome}</strong></td>
@@ -148,7 +149,7 @@ export default function GestaoReservas({ usuario }) {
                     </td>
                     <td>
                       {r.status === 'confirmada'
-                        ? <span className={`gestao-chave chave-${r.chave}`}>{ROTULO_CHAVE[r.chave]}</span>
+                        ? r.chave === null ? 'Consulta de chave indisponível' : <span className={`gestao-chave chave-${r.chave}`}>{ROTULO_CHAVE[r.chave]}</span>
                         : '—'}
                     </td>
                     <td className="gestao-acao">
@@ -156,7 +157,7 @@ export default function GestaoReservas({ usuario }) {
                         <button
                           type="button"
                           className="gestao-cancelar"
-                          disabled={cancelando === r.id}
+                          disabled={Boolean(cancelando)}
                           onClick={() => setParaCancelar(r)}
                         >
                           {cancelando === r.id ? 'Cancelando…' : 'Cancelar'}

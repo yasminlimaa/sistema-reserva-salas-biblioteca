@@ -2,6 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { ServiceError } from './domain.js';
 import { createSalasClient } from './salas-client.js';
 import { createUsuariosClient } from './usuarios-client.js';
+import { createChavesClient } from './chaves-client.js';
 
 // Adaptador explicitamente fictício. Não consulta cadastros reais e não é autenticação de produção.
 export const students = ['a', 'b', 'c', 'd', 'e', 'f'].map((letter, i) => ({
@@ -42,6 +43,7 @@ export function createDemoAdapter(env = process.env, { fetchImpl } = {}) {
     ? createUsuariosClient(env.USUARIOS_API_URL, { fetchImpl, serviceToken: env.DEMO_TOKEN_FUNCIONARIO })
     : null;
   return {
+    blockCancellation: createChavesClient(env, { fetchImpl }).blockCancellation,
     authenticate(header) {
       const match = /^Bearer (\S+)$/.exec(header || '');
       if (match) {

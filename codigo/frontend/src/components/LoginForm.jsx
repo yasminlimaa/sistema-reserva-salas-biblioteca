@@ -9,13 +9,11 @@ const PERFIS = [
     valor: 'discente',
     rotulo: 'Discente',
     placeholder: 'aluno@discente.ufma.br',
-    rotuloCadastro: 'Criar cadastro de discente',
   },
   {
     valor: 'funcionario',
     rotulo: 'Funcionário',
     placeholder: 'funcionario@ufma.br',
-    rotuloCadastro: 'Criar cadastro de funcionário',
   },
 ]
 
@@ -124,12 +122,12 @@ export default function LoginForm({ onSuccess, onIrParaCadastro }) {
           </button>
         </form>
 
-        <p className="rodape-form">
+        {perfil === 'discente' ? <p className="rodape-form">
           Primeiro acesso?{' '}
           <button type="button" className="link" onClick={() => onIrParaCadastro(perfil)}>
-            {PERFIS.find((p) => p.valor === perfil).rotuloCadastro}
+            Criar cadastro de discente
           </button>
-        </p>
+        </p> : <p className="rodape-form">Para obter acesso de funcionário, procure a administração da biblioteca.</p>}
       </div>
     </AuthLayout>
   )

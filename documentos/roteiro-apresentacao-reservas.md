@@ -1,64 +1,61 @@
-# Apresentação de Reservas
+# Apresentação integrada — atualização de 24/11/2026
 
-## O que demonstrar
+## Preparação local
 
-Um serviço REST real grava reservas no PostgreSQL do Supabase, impede conflitos sob concorrência, preserva histórico de cancelamento e produz eventos pela outbox/RabbitMQ. Usuários e Salas são catálogos fictícios explícitos e os tokens são locais. O frontend de login dos colegas não foi alterado ou integrado a essa demo.
+Requisitos deste checkout: Node 24, dependências já instaladas, configurações locais por serviço (.env.app/.env.demo), PostgreSQL acessível e RabbitMQ local. Arquivos com credenciais não entram no Git. Não executar db:setup para trocar senhas existentes. A execução permanece acadêmica/local, com dados sintéticos.
 
-## Ambiente deste checkout
-
-As migrações e a credencial própria foram preparadas pelo agente no banco de desenvolvimento. Arquivos .env (admin), .env.app (reservas_app), .env.demo (tokens locais) e CA permanecem fora do Git. Não repetir db:setup para rotacionar a senha: o script preserva arquivos e role já ativos.
-
-Antes de usar outro ambiente, seguir o README do serviço. Não criar um novo Supabase pago, banco de produção ou recursos AWS para este roteiro.
-
-## Ensaio com quatro terminais
-
-Em cada terminal, a partir da raiz do checkout:
+Com o Docker Desktop aberto, entre na pasta `sistema-reserva-salas-biblioteca` (a pasta que contém `codigo` e `documentos`). Se estiver em `codigo`, rode `cd ..` primeiro.
 
 ```bash
-cd codigo/backend/reservas
-nvm use
+nvm use 24
+docker start reserva-rabbitmq && \
+  docker exec reserva-rabbitmq rabbitmqctl -t 30 await_startup && \
+  docker exec reserva-rabbitmq rabbitmq-diagnostics -t 10 -q check_port_connectivity && \
+  node codigo/iniciar-local.mjs
 ```
 
-1. API: `npm start` (http://127.0.0.1:3001).
-2. Broker: `docker start reserva-rabbitmq`; aguardar `docker exec reserva-rabbitmq rabbitmq-diagnostics -q ping`; depois `npm run demo:events`.
-3. Roteiro HTTP: `npm run demo:run`.
-4. Publicação: `npm run worker:once` (ou `npm run worker` para execução contínua).
+O comando espera o RabbitMQ terminar de iniciar antes de subir as APIs. Se a espera falhar, confira `docker logs --tail 40 reserva-rabbitmq`. O iniciador usa credenciais restritas por serviço, aguarda readiness das cinco APIs e inicia os dois workers e Vite. Se já estiverem rodando, abra a interface. Ctrl+C no terminal do iniciador encerra seu conjunto. Logs em `codigo/.logs-local`.
 
-O roteiro mostra HTTP 400 para grupo insuficiente, 201 na criação, 409 para conflito de sala e para participante em outra sala, 200 na consulta e cancelamento, e nova criação no horário liberado. Ao finalizar, cancela os registros que criou, mas mantém seu histórico fictício e os eventos para inspeção. Se um roteiro anterior interrompido deixou reserva ativa, consultar/cancelar esse registro antes de repetir; não apagar dados arbitrariamente.
+As contas e a sala já existem neste checkout. Em outro ambiente, `node codigo/preparar-apresentacao.mjs` cria os dados de ensaio usando a credencial administrativa local. O preparo é idempotente e preserva contas existentes modificadas.
 
-No observador, comparar event_id e reservation_id com a outbox. No painel RabbitMQ local (porta 15672), mostrar reservas.eventos/topic e notificacoes.reservas durável. O observador imprime e dá ACK técnico; não entrega aviso real ao aluno.
+Frontend: http://127.0.0.1:5173. Broker: http://127.0.0.1:15672. APIs: Usuários 3003, Salas 3002, Reservas 3001, Chaves 3004 e Notificações 3005. Credenciais de apresentação estão em codigo/.env.apresentacao: EMAIL_A/B/C, EMAIL_FUNCIONARIO e SENHA. Não projetar esse arquivo. Sala: **Sala Apresentação dc967847** neste ambiente; outro preparo usa sua própria TAG.
 
-Para mostrar recuperação: deixar o worker parado, executar o roteiro e consultar os eventos pendentes no SQL Editor. Iniciar worker:once e conferir publicada_em. Não desligar um broker compartilhado ou excluir filas para esse experimento.
+Para repetir o ensaio HTTP, em outro terminal:
+
+```bash
+nvm use 24
+node codigo/verificar-apresentacao.mjs
+```
+
+Esse script verifica login, readiness, reserva para o próximo dia útil, conflito, permissões, retirada, bloqueio de cancelamento, devolução, histórico, cancelamento, liberação do horário, dois avisos, leitura e revogação da sessão. Cancela somente sua própria reserva e mantém histórico. Uma reserva manual ainda ativa com os mesmos participantes/horário pode causar conflito: cancelar essa reserva pelo fluxo normal antes de repetir.
+
+## Sequência pela interface
+
+1. Login Discente com EMAIL_A. Em Disponibilidade, escolher a sala identificada e um horário livre de até duas horas em dia útil futuro.
+2. Selecionar Discente Apresentação B e C junto ao responsável A e confirmar. Mostrar o registro em Minhas Reservas/Início. Em outro login ou pelo roteiro HTTP, tentar o mesmo intervalo para mostrar o conflito retornado pelo backend.
+3. Em Início, usar Atualizar avisos e abrir/marcar a confirmação. Pode levar alguns segundos enquanto worker e consumidor processam o evento.
+4. Sair e entrar como Funcionário. Na tela Chaves, escolher a data da reserva e registrar retirada. Em Gestão de Reservas, tentar cancelar: deve orientar a devolver a chave.
+5. Devolver na tela Chaves, abrir Histórico e conferir movimentações. Cancelar em Gestão. Consultar novamente: histórico preservado e horário liberado. Voltar ao discente e atualizar avisos para ver cancelamento.
+6. Mostrar outbox no SQL Editor e topologia no RabbitMQ. Não iniciar um observador na fila de Notificações: ele competiria com o consumidor real.
+
+## Fala curta sobre middleware
+
+“O serviço de Reservas confirma a reserva e grava um evento na outbox na mesma transação. Um worker lê os eventos pendentes e publica no RabbitMQ. O exchange encaminha à fila de Notificações, e um consumidor grava o aviso para o responsável. Assim Reservas não precisa executar a notificação durante a resposta ao usuário. A outbox é uma tabela de pendências de publicação; a fila fica no RabbitMQ. Como pode haver reentrega, Notificações deduplica pelo event_id. Publisher confirm comprova aceitação pelo broker; o aviso na interface comprova a etapa de processamento. Hoje o aviso é interno, sem email.”
 
 ```sql
 SELECT event_id, reservation_id, event_type, tentativas, publicada_em, falhou_em
 FROM reservas.outbox
-ORDER BY criada_em DESC
-LIMIT 20;
+ORDER BY criada_em DESC LIMIT 20;
 ```
 
-## Testes para mostrar ao professor
+Painel: exchange reservas.eventos, fila notificacoes.reservas, bindings, conexões e consumidores. Uma fila vazia pode significar que o consumidor processou rapidamente; verificar SQL/avisos junto. Não apagar filas nem desligar broker compartilhado durante a apresentação.
 
-Com worker parado e banco de desenvolvimento:
+## Carga e duas instâncias
 
-```bash
-npm test
-npm run db:test
-npm run test:integration
-```
+Abra o [painel HTML de 100 tentativas simultâneas](evidencias-middleware/carga-2026-11-24/reteste-ajustado-100.html). Os comandos para reprodução estão no [guia de carga](../codigo/carga/README.md).
 
-test:integration usa dados fictícios e remove apenas seus próprios IDs. Testa requisições simultâneas via fastify.inject com transações PostgreSQL reais; não é teste de carga. O roteiro HTTP separado usa uma porta real e mantém registros cancelados como evidência.
+“O primeiro teste de 50 tentativas simultâneas teve 35 erros. Depois do ajuste, enviamos 100 requisições simultâneas para a mesma sala. Uma criou a reserva e 99 receberam conflito de horário. O banco confirmou uma reserva e um evento de confirmação. O p95 foi de 37 segundos, então ainda temos trabalho para reduzir a espera.”
 
-## Fala sugerida
+“O proxy também dividiu as consultas igualmente entre duas instâncias. Uma e duas instâncias ficaram perto de 5,7 consultas por segundo no cenário de leitura. Na escrita, duas tentativas passaram por instâncias diferentes e só uma criou a reserva.”
 
-“O serviço de Reservas já possui API e persistência real. Autorizamos o responsável pelo token, validamos o grupo e travamos os recursos no banco antes de confirmar. Duas requisições incompatíveis não conseguem terminar confirmadas. O cancelamento preserva o histórico e libera o horário. A outbox registra o evento na mesma transação, e o worker publica com confirmação do RabbitMQ. Para esta apresentação, identidade e salas são fictícias; os colegas integrarão esses contratos aos seus serviços.”
-
-## Divisão do próximo trabalho
-
-- Yasmin: identidade e perfil verificados pelo backend, validação de participantes e contrato de autenticação.
-- Liah: IDs de salas e contrato de cadastro/atividade; disponibilidade deve consultar a autoridade de Reservas.
-- Wanderson: consumidor de notificacoes.reservas com persistência dos avisos, deduplicação e ACK após processamento.
-- Euderlan: movimentos de chave relacionados a reservation_id, autorização e histórico.
-- Gabriel: manter integridade/contrato de Reservas, integrar adaptadores reais e acordar edição de reservas antes de implementá-la.
-
-Integração com o frontend, Docker Compose completo, implantação e testes de carga continuam posteriores. Esta entrega é o serviço de Reservas para demo local, não o sistema de cinco serviços completo.
+Não dizer 100 ou 1000 pessoas simultâneas, não esconder erros e não descrever a aplicação como pronta para produção. Dados fictícios, autenticação própria, pools pequenos e dependências/banco compartilhados fazem parte do escopo apresentado.

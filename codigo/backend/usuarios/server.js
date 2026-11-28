@@ -18,8 +18,8 @@ try {
     console.error(describeDatabaseError(error));
   });
   const { rows: [identity] } = await pool.query('SELECT current_user AS usuario');
-  if (identity.usuario !== 'usuarios_app') {
-    throw new Error('Execute a API com a credencial usuarios_app em .env.app.');
+  if (!['usuarios_app', 'usuarios_app_local'].includes(identity.usuario)) {
+    throw new Error('Execute a API com uma credencial restrita de Usuários em .env.app.');
   }
   const { rows: [schema] } = await pool.query("SELECT to_regclass('usuarios.usuarios') AS tabela_usuarios");
   if (!schema.tabela_usuarios) {

@@ -2,10 +2,22 @@
 
 const amqp = require("amqplib");
 
+function getAmqpUrl() {
+  const amqpUrl = process.env.AMQP_URL?.trim();
+
+  if (!amqpUrl) {
+    throw new Error(
+      "AMQP_URL não foi definida. Configure a variável de ambiente antes de executar o publicador.",
+    );
+  }
+
+  return amqpUrl;
+}
+
 // Este arquivo representa o serviço de reservas onde irá publicar um evento dizendo "reserva confirmada"
 
 async function main() {
-  const connection = await amqp.connect("amqp://localhost");
+  const connection = await amqp.connect(getAmqpUrl());
   const channel = await connection.createChannel();
 
   const exchange = "logs";

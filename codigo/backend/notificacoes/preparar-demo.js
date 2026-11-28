@@ -28,6 +28,7 @@ try {
     'NODE_ENV=development',
     'HOST=127.0.0.1',
     'PORT=3005',
+    'USUARIOS_API_URL=http://127.0.0.1:3003',
     'AMQP_URL=amqp://localhost',
     ...tokens,
   ].join('\n') + '\n';

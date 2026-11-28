@@ -51,13 +51,37 @@ export function createDemoAdapter(env = process.env, { fetchImpl = fetch, timeou
   const serviceHeader = { authorization: `Bearer ${env.DEMO_TOKEN_FUNCIONARIO}` };
 
   return {
-    authenticate(header) {
+    async authenticate(header) {
       const match = /^Bearer (\S+)$/.exec(header || '');
       if (match) {
         const supplied = Buffer.from(match[1]);
         for (const [token, user] of identities) {
           if (token.length === supplied.length && timingSafeEqual(token, supplied)) return user;
         }
+      }
+      if (usuariosBase && match) {
+        let response;
+        try {
+          response = await fetchImpl(`${usuariosBase}/auth/me`, {
+            method: 'GET', headers: { authorization: header },
+            signal: AbortSignal.timeout(timeoutMs),
+          });
+        } catch {
+          throw new ServiceError(503, 'DEPENDENCIA_INDISPONIVEL', 'Serviço de Usuários indisponível para verificar autenticação.');
+        }
+        if (response.status === 401 || response.status === 403) {
+          throw new ServiceError(response.status, 'NAO_AUTENTICADO', 'Sessão inválida, expirada ou sem autorização.');
+        }
+        if (response.status !== 200) {
+          throw new ServiceError(503, 'DEPENDENCIA_INDISPONIVEL', 'Serviço de Usuários indisponível para verificar autenticação.');
+        }
+        const user = await response.json().catch(() => null);
+        if (!user || typeof user.id !== 'string' || !user.id.trim() || user.usuario_id !== user.id
+          || !['discente', 'funcionario'].includes(user.perfil) || user.ativo !== true) {
+          throw new ServiceError(503, 'DEPENDENCIA_INDISPONIVEL', 'Serviço de Usuários retornou uma identidade inválida.');
+        }
+        return { id: user.id, usuario_id: user.id, perfil: user.perfil, ativo: true,
+          nome: typeof user.nome === 'string' ? user.nome : '' };
       }
       throw new ServiceError(401, 'NAO_AUTENTICADO', 'Token de demonstração ausente ou inválido.');
     },
@@ -83,42 +107,44 @@ export function createDemoAdapter(env = process.env, { fetchImpl = fetch, timeou
     },
 
     async listReservationsByDate(data) {
-      let response;
-      try {
-        response = await fetchImpl(`${reservasBase}/reservas?limite=100&offset=0&data=${encodeURIComponent(data)}`, {
-          method: 'GET',
-          headers: serviceHeader,
-          signal: AbortSignal.timeout(timeoutMs),
-        });
-      } catch {
-        throw new ServiceError(503, 'DEPENDENCIA_INDISPONIVEL', 'Serviço de Reservas indisponível.');
+      const reservations = [];
+      for (let offset = 0; offset < 10000; offset += 100) {
+        let response;
+        try {
+          response = await fetchImpl(`${reservasBase}/reservas?limite=100&offset=${offset}&data=${encodeURIComponent(data)}`, {
+            headers: serviceHeader, signal: AbortSignal.timeout(timeoutMs),
+          });
+        } catch {
+          throw new ServiceError(503, 'DEPENDENCIA_INDISPONIVEL', 'Serviço de Reservas indisponível.');
+        }
+        if (response.status !== 200) throw new ServiceError(503, 'DEPENDENCIA_INDISPONIVEL', 'Não foi possível listar as reservas do dia.');
+        const body = await response.json().catch(() => null);
+        if (!Array.isArray(body?.reservas)) throw new ServiceError(503, 'DEPENDENCIA_INDISPONIVEL', 'Lista de reservas inválida.');
+        reservations.push(...body.reservas.filter(r => r.status === 'confirmada'));
+        if (body.reservas.length < 100) return reservations;
       }
-      if (response.status !== 200) {
-        throw new ServiceError(503, 'DEPENDENCIA_INDISPONIVEL', 'Não foi possível listar as reservas do dia.');
-      }
-      const body = await response.json();
-      return (body.reservas || []).filter(
-        (r) => r.status === 'confirmada' && String(r.inicio).slice(0, 10) === data,
-      );
+      throw new ServiceError(503, 'DEPENDENCIA_INDISPONIVEL', 'Limite de páginas de reservas excedido.');
     },
 
     async listRooms() {
       if (!salasBase) return fallbackRooms;
-      let response;
-      try {
-        response = await fetchImpl(`${salasBase}/salas?limite=100&offset=0`, {
-          method: 'GET',
-          headers: serviceHeader,
-          signal: AbortSignal.timeout(timeoutMs),
-        });
-      } catch {
-        throw new ServiceError(503, 'DEPENDENCIA_INDISPONIVEL', 'Serviço de Salas indisponível.');
+      const rooms = [];
+      for (let offset = 0; offset < 10000; offset += 100) {
+        let response;
+        try {
+          response = await fetchImpl(`${salasBase}/salas?limite=100&offset=${offset}`, {
+            headers: serviceHeader, signal: AbortSignal.timeout(timeoutMs),
+          });
+        } catch {
+          throw new ServiceError(503, 'DEPENDENCIA_INDISPONIVEL', 'Serviço de Salas indisponível.');
+        }
+        if (response.status !== 200) throw new ServiceError(503, 'DEPENDENCIA_INDISPONIVEL', 'Não foi possível listar as salas.');
+        const body = await response.json().catch(() => null);
+        if (!Array.isArray(body?.salas)) throw new ServiceError(503, 'DEPENDENCIA_INDISPONIVEL', 'Lista de salas inválida.');
+        rooms.push(...body.salas);
+        if (body.salas.length < 100) return rooms;
       }
-      if (response.status !== 200) {
-        throw new ServiceError(503, 'DEPENDENCIA_INDISPONIVEL', 'Não foi possível listar as salas.');
-      }
-      const body = await response.json();
-      return body.salas || [];
+      throw new ServiceError(503, 'DEPENDENCIA_INDISPONIVEL', 'Limite de páginas de salas excedido.');
     },
 
     async resolveResponsible(userId) {

@@ -1,8 +1,8 @@
-import { createHash } from 'node:crypto';
+import { migrationHashes } from '../migration-hash.mjs';
 import { readFile } from 'node:fs/promises';
 import { createPool, describeDatabaseError } from './db.js';
 
-const files = ['001_criar_chaves.sql', '002_acesso_app.sql', '003_rls_servico.sql'];
+const files = ['001_criar_chaves.sql', '002_acesso_app.sql', '003_rls_servico.sql', '004_bloqueio_cancelamento.sql'];
 const baseConstraints = [
   'entregas_intervalo_valido',
   'entregas_status_valido',
@@ -28,7 +28,8 @@ async function main() {
     `);
     const sources = await Promise.all(files.map(async (name) => {
       const sql = await readFile(new URL(`./migrations/${name}`, import.meta.url), 'utf8');
-      return { name, sql, hash: createHash('sha256').update(sql).digest('hex') };
+      const hashes = migrationHashes(sql);
+      return { name, sql, hash: hashes[0], hashes };
     }));
     if (!!existing.entregas !== !!existing.movimentacoes) throw new Error('BASE_INCOMPLETA');
     if (!existing.entregas) {
@@ -52,7 +53,7 @@ async function main() {
     for (const source of sources) {
       const { rows: [applied] } = await client.query('SELECT sha256 FROM chaves.migracoes WHERE arquivo = $1', [source.name]);
       if (applied) {
-        if (applied.sha256 !== source.hash) throw new Error('MIGRACAO_ALTERADA');
+        if (!source.hashes.includes(applied.sha256)) throw new Error('MIGRACAO_ALTERADA');
         continue;
       }
       if (source.name !== files[0]) await client.query(source.sql);
@@ -60,7 +61,7 @@ async function main() {
     }
     await client.query('COMMIT');
     begun = false;
-    console.log('Migrações 001–003 de Chaves conferidas/aplicadas. Nenhuma senha foi gravada nas migrações.');
+    console.log('Migrações 001–004 de Chaves conferidas/aplicadas. Nenhuma senha foi gravada nas migrações.');
   } finally {
     try {
       if (begun) await client.query('ROLLBACK');

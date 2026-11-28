@@ -111,6 +111,34 @@ test('readiness indica indisponibilidade sem expor erro do driver', async (t) =>
   assert.doesNotMatch(response.body, /senha-ficticia/);
 });
 
+test('criações aguardam vaga antes das dependências e conflito confirmado dispensa transação', { timeout: 5_000 }, async (t) => {
+  const pending = Promise.withResolvers();
+  const atCapacity = Promise.withResolvers();
+  let active = 0;
+  let peak = 0;
+  const app = buildApp({
+    directory: { ...directory, async validateRoom() {
+      peak = Math.max(peak, ++active);
+      if (active === 8) atCapacity.resolve();
+      await pending.promise;
+      active--;
+    } },
+    pool: { async query() { return { rows: [{ reserva_id: 'conflito-confirmado' }] }; },
+      async connect() { assert.fail('Um conflito confirmado não precisa de bloqueio'); } },
+  });
+  t.after(() => app.close());
+  const requests = Array.from({ length: 12 }, () => app.inject({
+    method: 'POST', url: '/reservas', payload: body,
+    headers: { authorization: `Bearer ${env.DEMO_TOKEN_DISCENTE_A}` },
+  }));
+  await atCapacity.promise;
+  await new Promise(resolve => setImmediate(resolve));
+  pending.resolve();
+  const responses = await Promise.all(requests);
+  assert.equal(peak, 8);
+  assert.ok(responses.every(response => response.statusCode === 409));
+});
+
 test('integração HTTP com o serviço de Salas valida sala ativa, recusa inativa e retorna 503 em falha', async (t) => {
   const pool = {
     query() { throw new Error('Não deveria consultar o banco quando a sala é recusada ou Salas falha'); },

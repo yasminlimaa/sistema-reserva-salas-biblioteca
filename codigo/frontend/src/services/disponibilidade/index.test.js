@@ -1,11 +1,45 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { criarControleDeConsulta, criarProvedorDisponibilidade } from './index.js'
+import { celulaOcupada, criarControleDeConsulta, criarProvedorDisponibilidade, ocupacaoDaGrade } from './index.js'
 import { listarSalas } from '../api/salas.js'
 import { listarOcupacao } from '../api/reservas.js'
 
 const salaAtiva = { id: 'sala-ativa', ativa: true, capacidade: 6 }
 const salaDesativada = { id: 'sala-desativada', ativa: false, desativada: true, indisponivel: true, capacidade: 10 }
+
+test('ocupação parcial bloqueia todas as células sobrepostas e preserva os minutos do bloco', () => {
+  const ocupacao = ocupacaoDaGrade([
+    { salaId: 'sala', inicio: '2030-11-20T15:30:00', fim: '2030-11-20T16:30:00' },
+  ], '2030-11-20')
+  assert.deepEqual(ocupacao[0], { salaId: 'sala', ini: 15.5, fim: 16.5, inicioTexto: '15:30', fimTexto: '16:30' })
+  assert.equal(celulaOcupada(ocupacao, 'sala', 15), true)
+  assert.equal(celulaOcupada(ocupacao, 'sala', 16), true)
+  assert.equal(celulaOcupada(ocupacao, 'outra', 15), false)
+  assert.equal(celulaOcupada(ocupacao, 'sala', 14), false)
+  assert.equal(celulaOcupada(ocupacao, 'sala', 17), false)
+})
+
+test('intervalo dentro da mesma hora não desaparece; fronteiras adjacentes ficam livres', () => {
+  const curta = ocupacaoDaGrade([
+    { salaId: 'sala', inicio: '2030-11-20T15:15', fim: '2030-11-20T15:45' },
+  ], '2030-11-20')
+  assert.equal(curta[0].fim - curta[0].ini, 0.5)
+  assert.equal(celulaOcupada(curta, 'sala', 15), true)
+  const inteira = ocupacaoDaGrade([
+    { salaId: 'sala', inicio: '2030-11-20T15:00', fim: '2030-11-20T16:00' },
+  ], '2030-11-20')
+  assert.equal(celulaOcupada(inteira, 'sala', 14), false)
+  assert.equal(celulaOcupada(inteira, 'sala', 15), true)
+  assert.equal(celulaOcupada(inteira, 'sala', 16), false)
+})
+
+test('intervalo inválido não produz uma grade aparentemente livre', () => {
+  for (const fim of ['', '2030-11-20T14:00', '2030-11-20T15:00']) {
+    assert.throws(() => ocupacaoDaGrade([
+      { salaId: 'sala', inicio: '2030-11-20T15:00', fim },
+    ], '2030-11-20'), /intervalo inválido/)
+  }
+})
 
 test('provedor de disponibilidade preserva o catalogo mock como padrao', async () => {
   const provider = criarProvedorDisponibilidade('mock')

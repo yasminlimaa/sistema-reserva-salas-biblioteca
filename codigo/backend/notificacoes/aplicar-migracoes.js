@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { migrationHashes } from '../migration-hash.mjs';
 import { readFile } from 'node:fs/promises';
 import { createPool, describeDatabaseError } from './db.js';
 
@@ -23,7 +23,8 @@ async function main() {
     const { rows: [existing] } = await client.query("SELECT to_regclass('notificacoes.avisos') AS avisos");
     const sources = await Promise.all(files.map(async (name) => {
       const sql = await readFile(new URL(`./migrations/${name}`, import.meta.url), 'utf8');
-      return { name, sql, hash: createHash('sha256').update(sql).digest('hex') };
+      const hashes = migrationHashes(sql);
+      return { name, sql, hash: hashes[0], hashes };
     }));
     if (!existing.avisos) {
       await client.query(sources[0].sql);
@@ -46,7 +47,7 @@ async function main() {
     for (const source of sources) {
       const { rows: [applied] } = await client.query('SELECT sha256 FROM notificacoes.migracoes WHERE arquivo = $1', [source.name]);
       if (applied) {
-        if (applied.sha256 !== source.hash) throw new Error('MIGRACAO_ALTERADA');
+        if (!source.hashes.includes(applied.sha256)) throw new Error('MIGRACAO_ALTERADA');
         continue;
       }
       if (source.name !== files[0]) await client.query(source.sql);
