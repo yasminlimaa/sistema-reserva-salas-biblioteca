@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { formatarData, horaDe, situacaoReserva } from '../lib/datas.js'
 import Dialogo from '../components/Dialogo.jsx'
+import QrCodeReserva from '../components/QrCodeReserva.jsx'
 import { minhasReservasProvider } from '../services/minhas-reservas/index.js'
 import './MinhasReservas.css'
 
@@ -12,29 +13,46 @@ const ROTULOS = {
 
 function CartaoReserva({ reserva, usuario, onCancelar, cancelando }) {
   const situacao = situacaoReserva(reserva)
-  const podeCancelar = reserva.status === 'confirmada' && (reserva.responsavelId === usuario.id || usuario.perfil === 'funcionario')
+  const podeCancelar =
+    reserva.status === 'confirmada' &&
+    (reserva.responsavelId === usuario.id || usuario.perfil === 'funcionario')
 
   return (
     <article className="reserva-item">
-      <div className="reserva-item-cabecalho">
-        <div>
-          <h3>{reserva.salaNome}</h3>
-          <p>{formatarData(reserva.inicio.slice(0, 10))}</p>
+      <div className="minhas-reservas-item-conteudo">
+        <div className="minhas-reservas-detalhes">
+          <div className="reserva-item-cabecalho">
+            <div>
+              <h3>{reserva.salaNome}</h3>
+              <p>{formatarData(reserva.inicio.slice(0, 10))}</p>
+            </div>
+            <span className={`situacao-reserva ${situacao.chave}`}>{ROTULOS[situacao.chave]}</span>
+          </div>
+
+          <dl className="reserva-dados">
+            <div><dt>Horário</dt><dd>{horaDe(reserva.inicio)} – {horaDe(reserva.fim)}</dd></div>
+            <div><dt>Participantes</dt><dd>{reserva.participantes?.length ?? 0}</dd></div>
+            {reserva.status === 'cancelada' && reserva.canceladaEm && (
+              <div><dt>Cancelada em</dt><dd>{formatarData(reserva.canceladaEm.slice(0, 10))}, {horaDe(reserva.canceladaEm)}</dd></div>
+            )}
+          </dl>
+
+          {podeCancelar && (
+            <div className="reserva-acoes">
+              <button
+                type="button"
+                className="botao-cancelar"
+                disabled={cancelando}
+                onClick={() => onCancelar(reserva)}
+              >
+                {cancelando ? 'Cancelando…' : 'Cancelar reserva'}
+              </button>
+            </div>
+          )}
         </div>
-        <span className={`situacao-reserva ${situacao.chave}`}>{ROTULOS[situacao.chave]}</span>
+
+        <QrCodeReserva reserva={reserva} />
       </div>
-      <dl className="reserva-dados">
-        <div><dt>Horário</dt><dd>{horaDe(reserva.inicio)} – {horaDe(reserva.fim)}</dd></div>
-        <div><dt>Participantes</dt><dd>{reserva.participantes?.length ?? 0}</dd></div>
-        {reserva.status === 'cancelada' && reserva.canceladaEm && (
-          <div><dt>Cancelada em</dt><dd>{formatarData(reserva.canceladaEm.slice(0, 10))}, {horaDe(reserva.canceladaEm)}</dd></div>
-        )}
-      </dl>
-      {podeCancelar && (
-        <button type="button" className="botao-cancelar" disabled={cancelando} onClick={() => onCancelar(reserva)}>
-          {cancelando ? 'Cancelando…' : 'Cancelar reserva'}
-        </button>
-      )}
     </article>
   )
 }
@@ -94,7 +112,11 @@ export default function MinhasReservas({ usuario, token }) {
     try {
       await minhasReservasProvider.cancelar({ token, reservaId: reserva.id, usuario })
       await carregar()
-      setMensagem(minhasReservasProvider.nome === 'mock' ? 'Reserva de demonstração local cancelada. O horário foi liberado.' : 'Reserva cancelada. O horário foi liberado.')
+      setMensagem(
+        minhasReservasProvider.nome === 'mock'
+          ? 'Reserva de demonstração local cancelada. O horário foi liberado.'
+          : 'Reserva cancelada. O horário foi liberado.'
+      )
     } catch (err) {
       setErro(mensagemErro(err))
     } finally {

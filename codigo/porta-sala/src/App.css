@@ -1,0 +1,391 @@
+* {
+  box-sizing: border-box;
+}
+
+:root {
+  --fundo-escuro: #0c2218;
+  --fundo-painel: #133123;
+  --borda-escura: rgba(255, 255, 255, 0.12);
+  --verde-destaque: #0d7a55;
+  --verde-claro: #16a374;
+  --verde-badge: #173a2a;
+  --branco: #ffffff;
+  --texto-escuro: #0f172a;
+  --texto-cinza: #475569;
+  --texto-claro: #f8fafc;
+  --texto-suave-claro: #cbd5e1;
+  --erro-bg: #fee2e2;
+  --erro-texto: #991b1b;
+  --sucesso-bg: #dcfce7;
+  --sucesso-texto: #14532d;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: var(--fundo-escuro);
+  color: var(--texto-claro);
+}
+
+.porta-layout {
+  min-height: 100vh;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 28px 24px;
+  display: grid;
+  grid-template-columns: 1.35fr 0.9fr;
+  gap: 24px;
+  align-items: start;
+}
+
+.porta-coluna-esquerda,
+.porta-coluna-direita {
+  background: var(--fundo-painel);
+  border: 1px solid var(--borda-escura);
+  border-radius: 20px;
+  padding: 24px;
+  display: grid;
+  gap: 18px;
+}
+
+/* Cabeçalho estilo tela de porta */
+.porta-topo-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.porta-data-info {
+  font-size: 13px;
+  color: var(--texto-suave-claro);
+}
+
+.porta-sala-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--verde-badge);
+  color: #ecfdf5;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.porta-titulo-linha {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 14px;
+}
+
+.porta-icone-box {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  background: var(--verde-destaque);
+  color: var(--branco);
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.22);
+}
+
+.porta-sala-header h1 {
+  margin: 0;
+  font-size: 32px;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: var(--branco);
+}
+
+.porta-sala-header p {
+  margin: 6px 0 0;
+  font-size: 14px;
+  color: var(--texto-suave-claro);
+}
+
+/* Alerta de acesso / leitura */
+.porta-alerta {
+  border-radius: 14px;
+  padding: 14px 16px;
+  border: 1px solid transparent;
+}
+
+.porta-alerta strong {
+  display: block;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.porta-alerta p {
+  margin: 4px 0 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.porta-alerta.aguardando {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: var(--borda-escura);
+  color: var(--texto-claro);
+}
+
+.porta-alerta.aberto {
+  background: var(--sucesso-bg);
+  border-color: #22c55e;
+  color: var(--sucesso-texto);
+}
+
+.porta-alerta.negado {
+  background: var(--erro-bg);
+  border-color: #ef4444;
+  color: var(--erro-texto);
+}
+
+/* Lista de reservas no estilo cartões claros com faixa lateral */
+.porta-secao-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.porta-secao-topo h2,
+.porta-coluna-direita h2 {
+  margin: 0;
+  font-size: 18px;
+  color: var(--branco);
+}
+
+.porta-btn-atualizar {
+  border: 1px solid var(--borda-escura);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--branco);
+  border-radius: 10px;
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.porta-btn-atualizar:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.porta-lista-reservas {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 14px;
+}
+
+.porta-reserva-card {
+  position: relative;
+  overflow: hidden;
+  background: var(--branco);
+  color: var(--texto-escuro);
+  border-radius: 16px;
+  padding: 16px 18px 16px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.16);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.porta-reserva-card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 6px;
+  border-radius: 0 6px 6px 0;
+  background: #cbd5e1;
+}
+
+.porta-reserva-card.atual::before,
+.porta-reserva-card.selecionada::before {
+  background: var(--verde-destaque);
+}
+
+.porta-reserva-card.selecionada {
+  box-shadow: 0 0 0 3px var(--verde-claro), 0 12px 28px rgba(0, 0, 0, 0.22);
+}
+
+.porta-reserva-rotulo {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--texto-cinza);
+}
+
+.porta-reserva-responsavel {
+  margin: 4px 0 0;
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--texto-escuro);
+}
+
+.porta-reserva-horario {
+  margin-top: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 16px;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.porta-reserva-horario svg {
+  color: var(--verde-destaque);
+  flex: 0 0 auto;
+}
+
+.porta-reserva-acoes {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.porta-btn-ler-qr {
+  border: 0;
+  border-radius: 10px;
+  background: var(--verde-destaque);
+  color: var(--branco);
+  padding: 10px 14px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.porta-btn-ler-qr:hover {
+  background: var(--verde-claro);
+}
+
+.porta-btn-ler-qr.ativa {
+  background: #0f172a;
+}
+
+.porta-status-pill {
+  text-transform: capitalize;
+  background: #ecfdf5;
+  color: var(--verde-destaque);
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.porta-vazio,
+.porta-erro {
+  margin: 12px 0 0;
+  font-size: 14px;
+  border-radius: 12px;
+  padding: 14px;
+}
+
+.porta-vazio {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--texto-suave-claro);
+}
+
+.porta-erro {
+  background: var(--erro-bg);
+  color: var(--erro-texto);
+  font-weight: 600;
+}
+
+/* Coluna da câmera */
+.leitor-camera-box {
+  background: #ffffff;
+  color: var(--texto-escuro);
+  border-radius: 16px;
+  padding: 16px;
+  display: grid;
+  gap: 12px;
+}
+
+.leitor-camera-inativa {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--texto-claro);
+  border: 1px dashed rgba(255, 255, 255, 0.22);
+  text-align: center;
+  padding: 24px 16px;
+}
+
+.leitor-camera-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.leitor-camera-status {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.leitor-camera-dica {
+  margin: 0;
+  font-size: 13px;
+  color: var(--texto-cinza);
+}
+
+.leitor-camera-inativa .leitor-camera-dica {
+  color: var(--texto-suave-claro);
+}
+
+.leitor-camera-erro {
+  margin: 0;
+  font-size: 13px;
+  color: var(--erro-texto);
+  background: var(--erro-bg);
+  padding: 10px 12px;
+  border-radius: 8px;
+}
+
+.porta-reserva-ativa-info {
+  margin: 0;
+  font-size: 14px;
+  color: var(--texto-suave-claro);
+}
+
+.porta-leitura-debug {
+  margin: 0;
+  font-size: 12px;
+  color: var(--texto-suave-claro);
+  word-break: break-all;
+  background: rgba(0, 0, 0, 0.25);
+  padding: 10px 12px;
+  border-radius: 10px;
+}
+
+@media (max-width: 900px) {
+  .porta-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+  .porta-reserva-card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .porta-reserva-acoes {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
