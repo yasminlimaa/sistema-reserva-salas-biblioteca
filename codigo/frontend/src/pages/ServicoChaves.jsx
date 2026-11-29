@@ -1,6 +1,11 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react'
 import HistoricoChavesModal from '../components/HistoricoChavesModal'
+import BadgeAbertoQr from '../components/BadgeAbertoQr.jsx'
 import { chavesProvider } from '../services/chaves/index.js'
+import {
+  buscarAcessosQrRecentes,
+  obterLeituraQrParaItem,
+} from '../services/chaves/qrAcesso.js'
 import { hojeBibliotecaISO } from '../lib/datas.js'
 import './ServicoChaves.css'
 import './ServicoChavesData.css'
@@ -16,6 +21,7 @@ export default function ServicoChaves({ usuario, token }) {
   const isFuncionario = usuario?.perfil === 'funcionario'
 
   const [chaves, setChaves] = useState([])
+  const [leiturasQr, setLeiturasQr] = useState([])
   const [carregando, setCarregando] = useState(true)
   const [buscaMatricula, setBuscaMatricula] = useState('')
   const [modalItem, setModalItem] = useState(null)
@@ -27,20 +33,28 @@ export default function ServicoChaves({ usuario, token }) {
   const operacao = useRef(false)
   const consulta = useRef(0)
 
+  const carregarLeiturasQr = useCallback(async (sinal) => {
+    const itens = await buscarAcessosQrRecentes({ dataIso: data, sinal })
+    setLeiturasQr(itens)
+  }, [data])
+
   const carregarChaves = useCallback(async (sinal) => {
     if (!isFuncionario) return
     const atual = ++consulta.current
     setCarregando(true)
     setErro('')
     try {
-      const lista = await chavesProvider.listar({ data, token, sinal })
+      const [lista] = await Promise.all([
+        chavesProvider.listar({ data, token, sinal }),
+        carregarLeiturasQr(sinal),
+      ])
       if (atual === consulta.current) setChaves(lista)
     } catch (err) {
       if (atual === consulta.current && err?.name !== 'AbortError') { setChaves([]); setErro(err.message) }
     } finally {
       if (atual === consulta.current) setCarregando(false)
     }
-  }, [data, token, isFuncionario])
+  }, [data, token, isFuncionario, carregarLeiturasQr])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -218,85 +232,104 @@ export default function ServicoChaves({ usuario, token }) {
                   </td>
                 </tr>
               ) : (
-                chavesFiltradas.map((item) => (
-                  <tr key={item.id}>
-                    <td className="cell-sala">{item.sala}</td>
-                    <td className="cell-horario">{item.horario}</td>
-                    <td>
-                      <div className="cell-responsavel">
-                        <span className="responsavel-nome">{item.responsavel}</span>
-                        {item.matricula !== '—' && (
-                          <span className="responsavel-matricula">{item.matricula}</span>
+                chavesFiltradas.map((item) => {
+                  const leituraQr = obterLeituraQrParaItem(item, leiturasQr)
+                  const abertoViaQr =
+                    Boolean(leituraQr) &&
+                    item.status !== 'retirada' &&
+                    item.status !== 'devolvida' &&
+                    item.status !== 'atrasada'
+
+                  return (
+                    <tr key={item.id}>
+                      <td className="cell-sala">{item.sala}</td>
+                      <td className="cell-horario">{item.horario}</td>
+                      <td>
+                        <div className="cell-responsavel">
+                          <span className="responsavel-nome">{item.responsavel}</span>
+                          {item.matricula !== '—' && (
+                            <span className="responsavel-matricula">{item.matricula}</span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="cell-grupo">{item.grupo}</td>
+                      <td>
+                        {abertoViaQr ? (
+                          <span className="badge-status na-recepcao">
+                            <span className="badge-dot"></span>
+                            Aberto via QR Code
+                          </span>
+                        ) : (
+                          <>
+                            {item.status === 'atrasada' && (
+                              <span className="badge-status atrasada">
+                                <span className="badge-dot"></span>
+                                Atrasada · {item.atrasoMinutos} min
+                              </span>
+                            )}
+                            {item.status === 'devolvida' && (
+                              <span className="badge-status devolvida">
+                                <span className="badge-dot"></span>
+                                Devolvida
+                              </span>
+                            )}
+                            {item.status === 'retirada' && (
+                              <span className="badge-status retirada">
+                                <span className="badge-dot"></span>
+                                Retirada
+                              </span>
+                            )}
+                            {item.status === 'na-recepcao' && (
+                              <span className="badge-status na-recepcao">
+                                <span className="badge-dot"></span>
+                                Na recepção
+                              </span>
+                            )}
+                          </>
                         )}
-                      </div>
-                    </td>
-                    <td className="cell-grupo">{item.grupo}</td>
-                    <td>
-                      {item.status === 'atrasada' && (
-                        <span className="badge-status atrasada">
-                          <span className="badge-dot"></span>
-                          Atrasada · {item.atrasoMinutos} min
-                        </span>
-                      )}
-                      {item.status === 'devolvida' && (
-                        <span className="badge-status devolvida">
-                          <span className="badge-dot"></span>
-                          Devolvida
-                        </span>
-                      )}
-                      {item.status === 'retirada' && (
-                        <span className="badge-status retirada">
-                          <span className="badge-dot"></span>
-                          Retirada
-                        </span>
-                      )}
-                      {item.status === 'na-recepcao' && (
-                        <span className="badge-status na-recepcao">
-                          <span className="badge-dot"></span>
-                          Na recepção
-                        </span>
-                      )}
-                    </td>
-                    <td className="action-cell">
-                      {item.status === 'atrasada' && (
-                        <button
-                          disabled={salvando || carregando || Boolean(erro)}
-                          className="btn-action danger"
-                          onClick={() => movimentar(item, true)}
-                        >
-                          Registrar devolução
-                        </button>
-                      )}
-                      {item.status === 'retirada' && (
-                        <button
-                          disabled={salvando || carregando || Boolean(erro)}
-                          className="btn-action secondary"
-                          onClick={() => movimentar(item, true)}
-                        >
-                          Registrar devolução
-                        </button>
-                      )}
-                      {item.status === 'na-recepcao' && item.temReserva && (
-                        <button
-                          disabled={salvando || carregando || Boolean(erro)}
-                          className="btn-action primary"
-                          onClick={() => movimentar(item)}
-                        >
-                          Registrar retirada
-                        </button>
-                      )}
-                      {(item.status === 'devolvida' || (!item.temReserva && item.status === 'na-recepcao')) && (
-                        <button
-                          disabled={salvando || carregando || Boolean(erro)}
-                          className="btn-action secondary"
-                          onClick={() => mostrarHistorico(item)}
-                        >
-                          Ver histórico
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))
+                        {leituraQr && <BadgeAbertoQr leitura={leituraQr} />}
+                      </td>
+                      <td className="action-cell">
+                        {item.status === 'atrasada' && (
+                          <button
+                            disabled={salvando || carregando || Boolean(erro)}
+                            className="btn-action danger"
+                            onClick={() => movimentar(item, true)}
+                          >
+                            Registrar devolução
+                          </button>
+                        )}
+                        {item.status === 'retirada' && (
+                          <button
+                            disabled={salvando || carregando || Boolean(erro)}
+                            className="btn-action secondary"
+                            onClick={() => movimentar(item, true)}
+                          >
+                            Registrar devolução
+                          </button>
+                        )}
+                        {item.status === 'na-recepcao' && item.temReserva && (
+                          <button
+                            disabled={salvando || carregando || Boolean(erro)}
+                            className="btn-action primary"
+                            onClick={() => movimentar(item)}
+                          >
+                            Registrar retirada
+                          </button>
+                        )}
+                        {(item.status === 'devolvida' || (!item.temReserva && item.status === 'na-recepcao')) && (
+                          <button
+                            disabled={salvando || carregando || Boolean(erro)}
+                            className="btn-action secondary"
+                            onClick={() => mostrarHistorico(item)}
+                          >
+                            Ver histórico
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  )
+                })
               )}
             </tbody>
           </table>

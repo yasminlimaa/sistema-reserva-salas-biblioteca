@@ -1,0 +1,14 @@
+/* codigo/frontend/src/components/BadgeAbertoQr.css */
+.badge-aberto-qr {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  background: #e0f2fe;
+  color: #075985;
+  border: 1px solid #bae6fd;
+  white-space: nowrap;
+}

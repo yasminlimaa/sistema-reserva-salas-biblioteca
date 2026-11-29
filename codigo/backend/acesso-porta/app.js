@@ -1,6 +1,25 @@
 import Fastify from 'fastify';
 import { avaliarAcessoReserva, interpretarQrCode } from './domain.js';
 
+const leiturasQrRecentes = [];
+
+function registrarLeituraQr({ reservaId, salaId, salaNome, liberadoEm }) {
+  const item = {
+    reservaId: reservaId ? String(reservaId) : null,
+    salaId: salaId ? String(salaId) : null,
+    salaNome: salaNome || null,
+    origem: 'qrcode',
+    statusChave: 'Aberto via QR Code',
+    liberadoEm: liberadoEm || new Date().toISOString(),
+  };
+
+  leiturasQrRecentes.unshift(item);
+  if (leiturasQrRecentes.length > 200) {
+    leiturasQrRecentes.length = 200;
+  }
+  return item;
+}
+
 function mesmaDataLocal(isoString, dataAlvo) {
   if (!isoString || !dataAlvo) return false;
   return String(isoString).slice(0, 10) === dataAlvo;
@@ -46,6 +65,17 @@ export function buildApp(options = {}) {
 
   app.get('/health', async () => ({ status: 'ok', servico: 'acesso-porta' }));
 
+  app.get('/porta/leituras-qr', async (request) => {
+    const { salaId, data } = request.query ?? {};
+    const filtradas = leiturasQrRecentes.filter((item) => {
+      if (salaId && String(item.salaId) !== String(salaId)) return false;
+      if (data && String(item.liberadoEm || '').slice(0, 10) !== String(data)) return false;
+      return true;
+    });
+
+    return { leituras: filtradas };
+  });
+
   app.get('/porta/:salaId/dia', async (request, reply) => {
     const { salaId } = request.params;
     const dataAlvo = String(request.query?.data || new Date().toISOString().slice(0, 10));
@@ -72,7 +102,7 @@ export function buildApp(options = {}) {
   });
 
   app.post('/porta/validar-qr', async (request, reply) => {
-    const { qrConteudo, salaId } = request.body ?? {};
+    const { qrConteudo, salaId, reservaIdEsperada } = request.body ?? {};
     const interpretado = interpretarQrCode(qrConteudo);
 
     if (!interpretado.ok) {
@@ -81,6 +111,11 @@ export function buildApp(options = {}) {
     }
 
     const { reservaId, salaId: salaQr } = interpretado.dados;
+    if (reservaIdEsperada && String(reservaIdEsperada) !== String(reservaId)) {
+      reply.code(403);
+      return { liberado: false, motivo: 'Este QR Code não corresponde à reserva selecionada na porta.' };
+    }
+
     const salaAlvo = salaId || salaQr;
 
     try {
@@ -94,10 +129,18 @@ export function buildApp(options = {}) {
       }
 
       const abertura = await acionarPorta({ salaId: salaAlvo, reservaId, reserva });
+      const registroQr = registrarLeituraQr({
+        reservaId,
+        salaId: salaAlvo,
+        salaNome: reserva?.salaNome || reserva?.sala || null,
+        liberadoEm: abertura?.em,
+      });
+
       return {
         liberado: true,
         motivo: avaliacao.motivo,
         abertura,
+        leituraQr: registroQr,
         reserva,
       };
     } catch (err) {
