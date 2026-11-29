@@ -35,3 +35,28 @@ test('falhas e acesso recusado não viram lista vazia ou fallback mock', async (
     await assert.rejects(provider.marcarLido({ token: 'sessao', id: 'outro' }), e => e.status === status)
   }
 })
+
+test('listagem completa pagina avisos lidos e não lidos sem alterar consulta recente', async (t) => {
+  const original = globalThis.fetch
+  t.after(() => { globalThis.fetch = original })
+  const chamadas = []
+  globalThis.fetch = async (url, opcoes) => {
+    chamadas.push({ url: String(url), opcoes })
+    return Response.json({ avisos: [
+      { id: 'a', texto: 'Um', criadoEm: '2030-11-20T18:30:00Z', lido: false },
+      { id: 'b', texto: 'Dois', criadoEm: '2030-11-20T19:30:00Z', lido: true },
+    ], limite: 20, offset: 20 })
+  }
+  const provider = criarProvedorAvisos('api')
+  const resultado = await provider.listarPagina({ token: 'sessao', limite: 20, offset: 20 })
+  const query = new URL(chamadas[0].url, 'http://localhost').searchParams
+  assert.equal(query.get('limite'), '20')
+  assert.equal(query.get('offset'), '20')
+  assert.equal(query.has('nao_lidos'), false)
+  assert.deepEqual(resultado.avisos.map(a => a.lido), [false, true])
+  assert.equal(resultado.avisos[0].criadoEm, '2030-11-20T15:30:00')
+  assert.equal(chamadas[0].opcoes.headers.Authorization, 'Bearer sessao')
+  await assert.rejects(provider.listarPagina({}), /Entre novamente/)
+  globalThis.fetch = async () => Response.json({ mensagem: 'Recusado' }, { status: 503 })
+  await assert.rejects(provider.listarPagina({ token: 'sessao' }), e => e.status === 503)
+})

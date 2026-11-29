@@ -5,6 +5,7 @@ import {
   ServiceError,
   normalizeLoginInput,
   normalizeRegistrationInput,
+  normalizeProfileUpdate,
 } from './domain.js';
 
 const uuid = { type: 'string', format: 'uuid' };
@@ -149,6 +150,7 @@ export function buildApp({ pool, directory, logger = false }) {
       const demoActor = directory.matchDemoToken(rawToken);
       if (demoActor) {
         request.actor = demoActor;
+        request.demoIdentity = true;
         return;
       }
       const sessionActor = await repository.findBySessionToken(rawToken);
@@ -160,6 +162,22 @@ export function buildApp({ pool, directory, logger = false }) {
 
     // Identidade autenticada do token (usada pelos demais serviços para resolver request.actor).
     authenticated.get('/auth/me', async (request) => request.actor);
+
+    authenticated.patch('/auth/me', { schema: { body: { type: 'object', minProperties: 1, additionalProperties: false, properties: {
+      nome: { type: 'string', maxLength: 120 }, telefone: { type: ['string', 'null'], maxLength: 30 },
+    } } } }, async (request) => {
+      if (request.demoIdentity) throw new ServiceError(403, 'DEMO_NAO_EDITAVEL', 'Identidade fictícia não possui perfil persistido.');
+      return repository.updateProfile(request.actor.id, normalizeProfileUpdate(request.body));
+    });
+
+    authenticated.post('/auth/me/senha', { schema: { body: { type: 'object', additionalProperties: false,
+      required: ['senha_atual', 'nova_senha'], properties: {
+        senha_atual: { type: 'string', minLength: 1, maxLength: 128 }, nova_senha: { type: 'string', minLength: 8, maxLength: 128 },
+      },
+    } } }, async (request) => {
+      if (request.demoIdentity) throw new ServiceError(403, 'DEMO_NAO_EDITAVEL', 'Identidade fictícia não possui senha persistida.');
+      return repository.changePassword(request.actor.id, extractBearerToken(request.headers.authorization), request.body.senha_atual, request.body.nova_senha);
+    });
 
     // Busca de discentes ativos por nome ou matrícula (usada pela tela Participantes.jsx -> buscarDiscentes).
     authenticated.get('/discentes', {

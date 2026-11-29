@@ -16,6 +16,11 @@ export function criarProvedorAvisos(nome = disponibilidadeProvider.nome) {
   if (nome !== 'api') throw new Error('Provedor de avisos inválido.')
   return {
     nome,
+    async listarPagina({ token, sinal, limite = 20, offset = 0 }) {
+      if (!token) throw new Error('Entre novamente para consultar os avisos.')
+      const lista = await cliente.get('/avisos', { token, sinal, query: { limite, offset } })
+      return { ...lista, avisos: lista.avisos.map((aviso) => ({ ...aviso, criadoEm: isoParaDataHoraFortaleza(aviso.criadoEm) })) }
+    },
     async consultar({ token, sinal }) {
       if (!token) throw new Error('Entre novamente para consultar os avisos.')
       const [lista, contagem] = await Promise.all([

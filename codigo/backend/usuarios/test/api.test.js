@@ -92,6 +92,29 @@ function createMemoryPool(seed = []) {
       const user = users.get(session.usuario_id);
       return { rows: user && user.ativo ? [user] : [] };
     }
+    if (normalized.startsWith('UPDATE usuarios.usuarios SET nome =')) {
+      const [id, hasNome, nome, hasTelefone, telefone] = values;
+      const user = users.get(id);
+      if (!user || !user.ativo) return { rows: [] };
+      if (hasNome) user.nome = nome;
+      if (hasTelefone) user.telefone = telefone;
+      return { rows: [user] };
+    }
+    if (normalized.startsWith('SELECT senha_hash, ativo FROM usuarios.usuarios')) {
+      const user = users.get(values[0]);
+      return { rows: user ? [user] : [] };
+    }
+    if (normalized.startsWith('SELECT sessao_id FROM usuarios.sessoes')) {
+      const session = sessions.get(values[1]);
+      return { rows: session && session.usuario_id === values[0] && !session.revogada_em && Date.parse(session.expira_em) > Date.now() ? [session] : [] };
+    }
+    if (normalized.startsWith('UPDATE usuarios.usuarios SET senha_hash')) {
+      users.get(values[0]).senha_hash = values[1]; return { rows: [] };
+    }
+    if (normalized.startsWith('UPDATE usuarios.sessoes SET revogada_em = now() WHERE usuario_id')) {
+      for (const [hash, session] of sessions) if (session.usuario_id === values[0] && hash !== values[1] && !session.revogada_em) session.revogada_em = new Date().toISOString();
+      return { rows: [] };
+    }
     if (normalized.startsWith('UPDATE usuarios.sessoes SET revogada_em = now()')) {
       const session = sessions.get(values[0]);
       if (session) session.revogada_em = new Date().toISOString();
@@ -279,5 +302,33 @@ test('API de Usuários valida regras de cadastro institucional e autenticação'
     headers: { authorization: `Bearer ${token}` },
   });
   assert.equal(meAfterLogout.statusCode, 401);
+});
+
+test('perfil e senha preservam autorização e revogam somente outras sessões', async (t) => {
+  const pool = createMemoryPool([...students, employee]);
+  const app = buildApp({ pool, directory: createDemoAdapter(env) });
+  t.after(() => app.close());
+  for (const user of [students[0], employee]) {
+    const login = () => app.inject({ method: 'POST', url: '/auth/login', payload: { email: user.email, senha: 'senha12345', perfil: user.perfil } });
+    const a = (await login()).json().token;
+    const b = (await login()).json().token;
+    const header = { authorization: `Bearer ${a}` };
+    const patch = payload => app.inject({ method: 'PATCH', url: '/auth/me', headers: header, payload });
+    assert.equal((await app.inject({ method: 'PATCH', url: '/auth/me', payload: { nome: 'Nome válido' } })).statusCode, 401);
+    for (const payload of [{ perfil: 'funcionario' }, { usuario_id: employee.id }, { matricula: '1234567' }, { telefone: 'abc' }, { telefone: '123' }]) assert.equal((await patch(payload)).statusCode, 400);
+    const updated = await patch({ nome: 'Pessoa Atualizada', telefone: '(98) 98888-7777' });
+    assert.equal(updated.statusCode, 200); assert.equal(updated.json().telefone, '98988887777');
+    assert.equal(updated.json().perfil, user.perfil); assert.equal(updated.json().senha_hash, undefined);
+    assert.equal((await app.inject({ url: '/auth/me', headers: header })).json().nome, 'Pessoa Atualizada');
+    const change = payload => app.inject({ method: 'POST', url: '/auth/me/senha', headers: header, payload });
+    assert.equal((await change({ senha_atual: 'incorreta', nova_senha: 'novaSenha123' })).statusCode, 403);
+    assert.equal((await change({ senha_atual: 'senha12345', nova_senha: 'novaSenha123', perfil: 'funcionario' })).statusCode, 400);
+    assert.equal((await change({ senha_atual: 'senha12345', nova_senha: 'novaSenha123' })).statusCode, 200);
+    assert.equal((await app.inject({ url: '/auth/me', headers: header })).statusCode, 200);
+    assert.equal((await app.inject({ url: '/auth/me', headers: { authorization: `Bearer ${b}` } })).statusCode, 401);
+    assert.equal((await login()).statusCode, 401);
+    assert.equal((await app.inject({ method: 'POST', url: '/auth/login', payload: { email: user.email, senha: 'novaSenha123', perfil: user.perfil } })).statusCode, 200);
+  }
+  assert.equal((await app.inject({ method: 'PATCH', url: '/auth/me', headers: { authorization: `Bearer ${env.DEMO_TOKEN_FUNCIONARIO}` }, payload: { nome: 'Teste' } })).statusCode, 403);
 });
 

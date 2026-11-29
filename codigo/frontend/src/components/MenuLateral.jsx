@@ -24,7 +24,8 @@ const SECOES = [
   {
     titulo: 'Conta',
     itens: [
-      { id: 'notificacoes', rotulo: 'Notificações', icone: 'sino', emBreve: true, badge: true, perfis: TODOS },
+      { id: 'perfil', rotulo: 'Meu Perfil', icone: 'pessoa', perfis: ['discente', 'funcionario'] },
+      { id: 'notificacoes', rotulo: 'Notificações', icone: 'sino', badge: true, perfis: TODOS },
       { id: 'sair', rotulo: 'Sair', icone: 'sair', acao: 'sair', perfis: TODOS },
     ],
   },
@@ -47,6 +48,7 @@ const ICONES = {
   sino: 'M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8 M10 21h4',
   sair: 'M15 4h4v16h-4 M10 17l5-5-5-5 M15 12H4',
   chave: 'M21 2l-6 6M15.5 7.5l2.5 2.5M13 10l2.5 2.5M10 14a5 5 0 1 1-7-7 5 5 0 0 1 7 7z',
+  pessoa: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4 21v-1a8 8 0 0 1 16 0v1',
 }
 
 function Icone({ nome }) {
@@ -120,13 +122,13 @@ export default function MenuLateral({ usuario, pagina, irPara, naoLidos, sair })
         ))}
       </nav>
 
-      <div className="menu-rodape">
+      <button type="button" className="menu-rodape menu-perfil-botao" onClick={() => irPara('perfil')} aria-label="Abrir meu perfil">
         <span className="menu-avatar" aria-hidden="true">{iniciais}</span>
         <div className="menu-perfil">
           <strong title={usuario.nome || usuario.email}>{usuario.nome || usuario.email}</strong>
           <small>{tipo}</small>
         </div>
-      </div>
+      </button>
     </aside>
   )
 }

@@ -67,5 +67,6 @@ export function criarClienteHttp(baseUrl) {
   return {
     get: (caminho, opcoes = {}) => requisitar(caminho, { ...opcoes, metodo: 'GET' }),
     post: (caminho, corpo, opcoes = {}) => requisitar(caminho, { ...opcoes, metodo: 'POST', corpo }),
+    patch: (caminho, corpo, opcoes = {}) => requisitar(caminho, { ...opcoes, metodo: 'PATCH', corpo }),
   }
 }

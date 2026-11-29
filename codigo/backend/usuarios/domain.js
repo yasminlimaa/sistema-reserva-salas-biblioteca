@@ -32,6 +32,23 @@ export function hashToken(token) {
   return createHash('sha256').update(token).digest('hex');
 }
 
+export function normalizeProfileUpdate(body) {
+  const result = {};
+  if (Object.hasOwn(body, 'nome')) {
+    const nome = body.nome.trim();
+    if (nome.length < 3 || nome.length > 120) throw new ServiceError(400, 'NOME_INVALIDO', 'Informe seu nome completo (entre 3 e 120 caracteres).');
+    result.nome = nome;
+  }
+  if (Object.hasOwn(body, 'telefone')) {
+    const raw = body.telefone;
+    if (raw !== null && !/^[\d\s()+-]*$/.test(raw)) throw new ServiceError(400, 'TELEFONE_INVALIDO', 'Informe DDD e número válidos.');
+    const telefone = raw ? raw.replace(/\D/g, '') : '';
+    if (telefone && telefone.length !== 10 && telefone.length !== 11) throw new ServiceError(400, 'TELEFONE_INVALIDO', 'Informe DDD e número válidos.');
+    result.telefone = telefone || null;
+  }
+  return result;
+}
+
 export function normalizeRegistrationInput(body) {
   const perfil = body.perfil;
   if (perfil !== 'discente' && perfil !== 'funcionario') {

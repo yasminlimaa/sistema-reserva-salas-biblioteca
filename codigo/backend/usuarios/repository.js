@@ -4,6 +4,7 @@ import {
   formatPublicUser,
   hashToken,
   verifyPassword,
+  hashPassword,
 } from './domain.js';
 
 const SESSION_DURATION_MS = 24 * 60 * 60 * 1000;
@@ -70,7 +71,7 @@ export function createRepository(pool) {
         const { rows: [user] } = await client.query(`
           SELECT usuario_id, nome, email, matricula, unidade, telefone, perfil, senha_hash, ativo, criado_em
           FROM usuarios.usuarios
-          WHERE email = $1
+          WHERE email = $1 FOR UPDATE
         `, [email]);
         if (!user || !verifyPassword(senha, user.senha_hash)) {
           throw new ServiceError(401, 'CREDENCIAIS_INVALIDAS', 'E-mail ou senha incorretos.');
@@ -98,6 +99,31 @@ export function createRepository(pool) {
           AND u.ativo = true
       `, [tokenSha256]);
       return user ? formatPublicUser(user) : null;
+    },
+
+    async updateProfile(userId, input) {
+      const { rows: [user] } = await pool.query(`UPDATE usuarios.usuarios
+        SET nome = CASE WHEN $2::boolean THEN $3 ELSE nome END,
+            telefone = CASE WHEN $4::boolean THEN $5 ELSE telefone END
+        WHERE usuario_id = $1 AND ativo = true
+        RETURNING usuario_id, nome, email, matricula, unidade, telefone, perfil, ativo, criado_em`,
+      [userId, Object.hasOwn(input, 'nome'), input.nome ?? null, Object.hasOwn(input, 'telefone'), input.telefone ?? null]);
+      if (!user) throw new ServiceError(404, 'USUARIO_NAO_ENCONTRADO', 'Usuário não encontrado.');
+      return formatPublicUser(user);
+    },
+
+    async changePassword(userId, rawToken, currentPassword, newPassword) {
+      return transaction(async client => {
+        const { rows: [user] } = await client.query('SELECT senha_hash, ativo FROM usuarios.usuarios WHERE usuario_id = $1 FOR UPDATE', [userId]);
+        if (!user || !user.ativo) throw new ServiceError(401, 'NAO_AUTENTICADO', 'Sessão inválida.');
+        const currentHash = hashToken(rawToken);
+        const { rows: [session] } = await client.query('SELECT sessao_id FROM usuarios.sessoes WHERE usuario_id = $1 AND token_sha256 = $2 AND revogada_em IS NULL AND expira_em > now() FOR UPDATE', [userId, currentHash]);
+        if (!session) throw new ServiceError(401, 'NAO_AUTENTICADO', 'Sessão inválida.');
+        if (!verifyPassword(currentPassword, user.senha_hash)) throw new ServiceError(403, 'SENHA_ATUAL_INVALIDA', 'Senha atual incorreta.');
+        await client.query('UPDATE usuarios.usuarios SET senha_hash = $2 WHERE usuario_id = $1', [userId, hashPassword(newPassword)]);
+        await client.query('UPDATE usuarios.sessoes SET revogada_em = now() WHERE usuario_id = $1 AND token_sha256 <> $2 AND revogada_em IS NULL', [userId, currentHash]);
+        return { alterada: true };
+      });
     },
 
     async revokeSessionToken(rawToken) {

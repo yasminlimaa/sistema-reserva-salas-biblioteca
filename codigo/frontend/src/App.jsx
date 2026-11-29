@@ -11,6 +11,8 @@ import { avisosProvider } from './services/avisos/index.js'
 import './layout.css'
 import ServicoChaves from './pages/ServicoChaves.jsx'
 import GestaoReservas from './pages/GestaoReservas.jsx'
+import Notificacoes from './pages/Notificacoes.jsx'
+import MeuPerfil from './pages/MeuPerfil.jsx'
 
 export default function App() {
   const [tela, setTela] = useState('login')
@@ -28,10 +30,9 @@ export default function App() {
   const [mensagemSucesso, setMensagemSucesso] = useState('')
 
   useEffect(() => {
-    setNaoLidos(0)
     setAvisos(null)
     setErroAvisos('')
-    if (!usuario) return
+    if (!usuario) { setNaoLidos(0); return }
     const controller = new AbortController()
     let ativa = true
     avisosProvider.consultar({ usuario, token, sinal: controller.signal }).then((resultado) => {
@@ -107,12 +108,18 @@ export default function App() {
 
           {pagina === 'gestao' && <GestaoReservas usuario={usuario} token={token} />}
 
+          {pagina === 'notificacoes' && <Notificacoes token={token} atualizarAvisos={() => setConsultaAvisos((n) => n + 1)} />}
+
+          {pagina === 'perfil' && <MeuPerfil token={token} aoAtualizar={(atualizado) => setSessao((atual) => atual ? { ...atual, usuario: atualizado } : atual)} />}
+
           {/*Adicionado 'pagina !== "chaves"' para evitar sobreposição */}
           {pagina !== 'disponibilidade' && 
            pagina !== 'participantes' && 
            pagina !== 'minhas' && 
            pagina !== 'chaves' &&
-           pagina !== 'gestao' && (
+           pagina !== 'gestao' &&
+           pagina !== 'notificacoes' &&
+           pagina !== 'perfil' && (
             <Inicio
               usuario={usuario}
               token={token}

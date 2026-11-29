@@ -1,0 +1,24 @@
+.notificacoes-page { display: grid; gap: 20px; width: 100%; min-width: 0; max-width: 880px; }
+.notificacoes-cabecalho { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+.notificacoes-cabecalho h1 { font-size: 32px; letter-spacing: -0.02em; }
+.notificacoes-cabecalho p { margin-top: 6px; color: var(--texto-suave); font-size: 15px; }
+.notificacoes-atualizar, .notificacao-acao, .notificacoes-paginacao button { border: 1px solid var(--borda); border-radius: var(--raio); background: var(--branco); color: var(--verde); padding: 10px 14px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.notificacoes-atualizar:hover, .notificacao-acao:hover, .notificacoes-paginacao button:hover { border-color: var(--verde); }
+.notificacoes-page button:disabled { opacity: .55; cursor: not-allowed; }
+.notificacoes-estado, .notificacoes-erro { border: 1px solid var(--borda); border-radius: 10px; padding: 16px; background: var(--branco); color: var(--texto-suave); font-size: 14px; }
+.notificacoes-erro { border-color: #f3c4be; background: #fdecea; color: var(--erro); }
+.notificacoes-lista { display: grid; gap: 12px; list-style: none; padding: 0; margin: 0; }
+.notificacao-item { display: flex; justify-content: space-between; align-items: center; gap: 20px; border: 1px solid var(--borda); border-radius: 12px; background: var(--branco); padding: 18px 20px; }
+.notificacao-item.nao-lida { border-left: 4px solid var(--verde); }
+.notificacao-conteudo { display: grid; gap: 6px; min-width: 0; }
+.notificacao-conteudo p { overflow-wrap: anywhere; line-height: 1.45; }
+.notificacao-item.nao-lida p { font-weight: 600; }
+.notificacao-status { font-size: 12px; font-weight: 600; color: var(--verde); }
+.notificacao-conteudo time { font-size: 13px; color: var(--texto-suave); }
+.notificacao-acao { flex-shrink: 0; }
+.notificacoes-paginacao { display: flex; align-items: center; justify-content: flex-end; gap: 12px; font-size: 14px; color: var(--texto-suave); }
+@media (max-width: 600px) {
+  .notificacoes-cabecalho { align-items: flex-start; flex-direction: column; }
+  .notificacao-item { align-items: flex-start; flex-direction: column; }
+  .notificacoes-paginacao { justify-content: space-between; }
+}
