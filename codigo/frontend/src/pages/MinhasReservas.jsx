@@ -11,7 +11,7 @@ const ROTULOS = {
   cancelada: 'Cancelada',
 }
 
-function CartaoReserva({ reserva, usuario, onCancelar, cancelando }) {
+function CartaoReserva({ reserva, usuario, token, onCancelar, cancelando }) {
   const situacao = situacaoReserva(reserva)
   const podeCancelar =
     reserva.status === 'confirmada' &&
@@ -51,7 +51,7 @@ function CartaoReserva({ reserva, usuario, onCancelar, cancelando }) {
           )}
         </div>
 
-        <QrCodeReserva reserva={reserva} />
+        <QrCodeReserva reserva={reserva} token={token} />
       </div>
     </article>
   )
@@ -135,6 +135,7 @@ export default function MinhasReservas({ usuario, token }) {
               <CartaoReserva
                 key={reserva.id}
                 reserva={reserva}
+                token={token}
                 usuario={usuario}
                 onCancelar={setParaCancelar}
                 cancelando={cancelando === reserva.id}

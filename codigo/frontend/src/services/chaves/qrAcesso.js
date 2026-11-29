@@ -1,9 +1,9 @@
-const rawBaseUrl = import.meta.env.VITE_PORTA_API_URL;
+const rawBaseUrl = import.meta.env?.VITE_PORTA_API_URL;
 const PORTA_BASE_URL = (
   rawBaseUrl && rawBaseUrl.trim() !== '' ? rawBaseUrl : '/api/porta'
 ).replace(/\/$/, '');
 
-export async function buscarAcessosQrRecentes({ dataIso, sinal } = {}) {
+export async function buscarAcessosQrRecentes({ dataIso, sinal, token } = {}) {
   const params = new URLSearchParams();
   if (dataIso) params.set('data', dataIso);
 
@@ -12,6 +12,7 @@ export async function buscarAcessosQrRecentes({ dataIso, sinal } = {}) {
 
   try {
     const resposta = await fetch(url, {
+      headers: token ? { authorization: `Bearer ${token}` } : {},
       signal: sinal ?? AbortSignal.timeout(4000),
     });
     if (!resposta.ok) return [];
@@ -31,10 +32,7 @@ export function obterLeituraQrParaItem(item, leituras = []) {
     if (porReserva) return porReserva;
   }
 
-  const salaId = item.salaId ?? item.sala_id ?? null;
-  if (salaId) {
-    return leituras.find((l) => String(l.salaId) === String(salaId)) ?? null;
-  }
-
+  // Uma sala pode ter varias reservas no dia; somente reserva_id identifica
+  // inequivocamente a leitura exibida no Servico de Chaves.
   return null;
 }

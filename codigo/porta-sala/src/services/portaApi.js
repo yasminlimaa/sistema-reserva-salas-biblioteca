@@ -3,13 +3,14 @@ const BASE_URL = (
   rawBaseUrl && rawBaseUrl.trim() !== '' ? rawBaseUrl : '/api/porta'
 ).replace(/\/$/, '')
 
-export async function carregarAgendaDaPorta(salaId, dataIso) {
+export async function carregarAgendaDaPorta(salaId, dataIso, token) {
   const params = new URLSearchParams()
   if (dataIso) params.set('data', dataIso)
 
   try {
     const resposta = await fetch(
-      `${BASE_URL}/porta/${encodeURIComponent(salaId)}/dia?${params.toString()}`
+      `${BASE_URL}/porta/${encodeURIComponent(salaId)}/dia?${params.toString()}`,
+      { headers: token ? { authorization: `Bearer ${token}` } : {} }
     )
     const dados = await resposta.json().catch(() => ({}))
 
@@ -38,11 +39,11 @@ export async function carregarAgendaDaPorta(salaId, dataIso) {
   }
 }
 
-export async function enviarQrCodeParaPorta({ salaId, qrConteudo }) {
+export async function enviarQrCodeParaPorta({ salaId, qrConteudo, reservaIdEsperada }) {
   const resposta = await fetch(`${BASE_URL}/porta/validar-qr`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ salaId, qrConteudo }),
+    body: JSON.stringify({ salaId, qrConteudo, reservaIdEsperada }),
   })
   const dados = await resposta.json().catch(() => ({}))
   return { status: resposta.status, ...dados }

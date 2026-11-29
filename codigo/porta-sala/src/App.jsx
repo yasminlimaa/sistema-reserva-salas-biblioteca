@@ -5,15 +5,11 @@ import './App.css';
 
 function obterSalaInicial() {
   const params = new URLSearchParams(window.location.search);
-  return params.get('sala') || import.meta.env.VITE_SALA_ID || 'sala-02';
+  return params.get('sala') || import.meta.env.VITE_SALA_ID || '20000000-0000-4000-8000-000000000002';
 }
 
 function hojeIsoLocal() {
-  const agora = new Date();
-  const ano = agora.getFullYear();
-  const mes = String(agora.getMonth() + 1).padStart(2, '0');
-  const dia = String(agora.getDate()).padStart(2, '0');
-  return `${ano}-${mes}-${dia}`;
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Fortaleza', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 }
 
 function formatarHora(iso) {
@@ -68,6 +64,7 @@ function IconePin() {
 }
 
 export default function App() {
+  const [token, setToken] = useState('');
   const [salaId] = useState(obterSalaInicial);
   const [dataHoje] = useState(hojeIsoLocal);
   const [agenda, setAgenda] = useState(() => ({
@@ -80,7 +77,6 @@ export default function App() {
   const [ultimaAtualizacao, setUltimaAtualizacao] = useState('');
   const [reservaSelecionada, setReservaSelecionada] = useState(null);
   const [cameraAtiva, setCameraAtiva] = useState(false);
-  const [ultimaLeituraQr, setUltimaLeituraQr] = useState('');
   const [statusPorta, setStatusPorta] = useState({
     tipo: 'aguardando',
     mensagem: 'Selecione a reserva do horário para ligar a câmera e ler o QR Code.',
@@ -90,7 +86,7 @@ export default function App() {
   const atualizarAgenda = useCallback(async () => {
     setCarregando(true);
     try {
-      const dados = await carregarAgendaDaPorta(salaId, dataHoje);
+      const dados = await carregarAgendaDaPorta(salaId, dataHoje, token);
       setAgenda({
         sala: dados?.sala ?? { id: salaId, nome: `Sala ${salaId}` },
         data: dados?.data ?? dataHoje,
@@ -112,7 +108,7 @@ export default function App() {
     } finally {
       setCarregando(false);
     }
-  }, [salaId, dataHoje]);
+  }, [salaId, dataHoje, token]);
 
   useEffect(() => {
     atualizarAgenda();
@@ -132,7 +128,7 @@ export default function App() {
   }, [statusPorta.tipo]);
 
   function selecionarReservaParaLeitura(reserva, idx) {
-    const idReserva = reserva?.id ?? idx;
+    const idReserva = reserva?.reserva_id ?? reserva?.id ?? idx;
     setReservaSelecionada({ ...reserva, _chave: idReserva });
     setCameraAtiva(true);
     setStatusPorta({
@@ -152,13 +148,12 @@ export default function App() {
   const handleLeituraQr = useCallback(
     async (qrConteudo) => {
       if (processando) return;
-      setUltimaLeituraQr(String(qrConteudo ?? ''));
       setProcessando(true);
       try {
         const resultado = await enviarQrCodeParaPorta({
           salaId,
           qrConteudo,
-          reservaIdEsperada: reservaSelecionada?.id ?? null,
+          reservaIdEsperada: reservaSelecionada?.reserva_id ?? reservaSelecionada?.id ?? null,
         });
 
         if (resultado?.liberado) {
@@ -186,7 +181,7 @@ export default function App() {
         setProcessando(false);
       }
     },
-    [processando, salaId, reservaSelecionada?.id, agenda?.sala?.nome, atualizarAgenda]
+    [processando, salaId, reservaSelecionada?.reserva_id, reservaSelecionada?.id, agenda?.sala?.nome, atualizarAgenda]
   );
 
   const sala = agenda?.sala ?? { id: salaId, nome: `Sala ${salaId}` };
@@ -196,6 +191,7 @@ export default function App() {
 
   return (
     <main className="porta-layout">
+      <label>Credencial de funcionário <input type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" /></label>
       <section className="porta-coluna-esquerda">
         <header className="porta-sala-header">
           <div className="porta-topo-meta">
@@ -260,7 +256,7 @@ export default function App() {
           ) : (
             <ul className="porta-lista-reservas">
               {reservas.map((reserva, idx) => {
-                const chave = reserva?.id ?? idx;
+                const chave = reserva?.reserva_id ?? reserva?.id ?? idx;
                 const selecionada = reservaSelecionada?._chave === chave && cameraAtiva;
                 const { texto: rotulo, atual } = rotuloReserva(reserva, idx);
                 const responsavel =
@@ -318,11 +314,6 @@ export default function App() {
           onFechar={desligarCamera}
         />
 
-        {ultimaLeituraQr && (
-          <p className="porta-leitura-debug">
-            <strong>Último QR lido:</strong> {ultimaLeituraQr}
-          </p>
-        )}
       </aside>
     </main>
   );

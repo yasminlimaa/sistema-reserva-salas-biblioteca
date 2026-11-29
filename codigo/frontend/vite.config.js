@@ -14,6 +14,7 @@ export default defineConfig(({ mode }) => {
         '/api/usuarios': { target: target('USUARIOS_API_PROXY_TARGET', 'http://127.0.0.1:3003'), changeOrigin: true, rewrite: (path) => path.replace(/^\/api\/usuarios/, '') },
         '/api/salas': { target: target('SALAS_API_PROXY_TARGET', 'http://127.0.0.1:3002'), changeOrigin: true, rewrite: (path) => path.replace(/^\/api\/salas/, '') },
         '/api/reservas': { target: target('RESERVAS_API_PROXY_TARGET', 'http://127.0.0.1:3001'), changeOrigin: true, rewrite: (path) => path.replace(/^\/api\/reservas/, '') },
+        '/api/porta': { target: target('PORTA_API_PROXY_TARGET', 'http://127.0.0.1:3006'), changeOrigin: true, rewrite: (path) => path.replace(/^\/api\/porta/, '') },
       },
     },
   }

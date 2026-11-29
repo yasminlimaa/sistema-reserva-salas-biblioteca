@@ -34,9 +34,9 @@ export default function ServicoChaves({ usuario, token }) {
   const consulta = useRef(0)
 
   const carregarLeiturasQr = useCallback(async (sinal) => {
-    const itens = await buscarAcessosQrRecentes({ dataIso: data, sinal })
+    const itens = await buscarAcessosQrRecentes({ dataIso: data, sinal, token })
     setLeiturasQr(itens)
-  }, [data])
+  }, [data, token])
 
   const carregarChaves = useCallback(async (sinal) => {
     if (!isFuncionario) return
