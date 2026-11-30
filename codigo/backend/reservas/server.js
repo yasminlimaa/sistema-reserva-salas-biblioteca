@@ -1,13 +1,15 @@
 import { createPool, describeDatabaseError } from './db.js';
 import { createDemoAdapter } from './demo.js';
+import { createDeployAdapter } from './deploy.js';
 import { buildApp } from './app.js';
 
 let pool;
 let app;
 try {
-  const directory = createDemoAdapter();
+  const deployMode = process.env.DEPLOY_MODE === 'true';
+  const directory = deployMode ? createDeployAdapter() : createDemoAdapter();
   // Demo deliberadamente restrita à máquina local; não usar para implantação.
-  if (process.env.HOST && process.env.HOST !== '127.0.0.1') throw new Error('A demo aceita somente HOST=127.0.0.1.');
+  if (!deployMode && process.env.HOST && process.env.HOST !== '127.0.0.1') throw new Error('A demo aceita somente HOST=127.0.0.1.');
   const port = Number(process.env.PORT || 3001);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT inválida.');
   pool = createPool();
@@ -16,9 +18,11 @@ try {
   if (identity.usuario !== 'reservas_app') throw new Error('Execute a API com a credencial reservas_app em .env.app.');
   const { rows: [schema] } = await pool.query("SELECT to_regclass('reservas.outbox') AS outbox");
   if (!schema.outbox) throw new Error('Aplique as migrações antes de iniciar.');
-  app = buildApp({ pool, directory, logger: { redact: ['req.headers.authorization'] } });
-  await app.listen({ host: '127.0.0.1', port });
-  console.log('DEMO LOCAL: usuários e salas fictícios. Reservas e outbox persistidos no banco.');
+  app = buildApp({ pool, directory, deployMode, logger: { redact: ['req.headers.authorization'] } });
+  await app.listen({ host: deployMode ? '0.0.0.0' : '127.0.0.1', port });
+  console.log(deployMode
+    ? `DEPLOY (Reservas): API ativa em http://0.0.0.0:${port}.`
+    : 'DEMO LOCAL: usuários e salas fictícios. Reservas e outbox persistidos no banco.');
   let closing = false;
   async function close() {
     if (closing) return;

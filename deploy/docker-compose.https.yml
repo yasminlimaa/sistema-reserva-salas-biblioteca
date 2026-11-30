@@ -1,0 +1,21 @@
+# Overlay para publicação HTTPS com certificado automático (Let's Encrypt via Caddy).
+# Use APENAS na VM após revisar a segurança, configurar DNS gratuito (ex.: sslip.io ou DuckDNS),
+# definir SITE_ADDRESS e ACME_EMAIL no .env e liberar 80/443 no firewall da VM.
+#
+# Exemplo:
+#   docker compose --env-file .env -f docker-compose.yml -f docker-compose.https.yml up -d
+services:
+  caddy:
+    ports: !override
+      - "80:8080"
+      - "443:8443"
+    environment:
+      SITE_ADDRESS: "${SITE_ADDRESS}"
+      ACME_EMAIL: "${ACME_EMAIL}"
+    volumes:
+      - ./Caddyfile.https:/etc/caddy/Caddyfile:ro
+    healthcheck:
+      test: [CMD-SHELL, "nc -z 127.0.0.1 8443"]
+      interval: 15s
+      timeout: 5s
+      retries: 10

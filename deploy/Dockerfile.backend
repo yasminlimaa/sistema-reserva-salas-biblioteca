@@ -1,0 +1,16 @@
+FROM node:24-alpine AS dependencies
+WORKDIR /app
+ARG SERVICE
+COPY ${SERVICE}/package.json ${SERVICE}/package-lock.json ./
+RUN npm ci --omit=dev
+
+FROM node:24-alpine
+ARG SERVICE
+ENV NODE_ENV=production
+WORKDIR /app/service
+COPY --from=dependencies /app/node_modules ./node_modules
+COPY ${SERVICE}/ ./
+COPY worker-lifecycle.mjs /app/worker-lifecycle.mjs
+COPY internal-auth.mjs /app/internal-auth.mjs
+USER node
+CMD ["node", "server.js"]

@@ -21,7 +21,7 @@ function extractBearerToken(header) {
   return match ? match[1] : null;
 }
 
-export function buildApp({ pool, directory, logger = false }) {
+export function buildApp({ pool, directory, deployMode = false, logger = false }) {
   const app = Fastify({
     logger,
     bodyLimit: 16_384,
@@ -61,7 +61,7 @@ export function buildApp({ pool, directory, logger = false }) {
   app.get('/health', async () => ({
     status: 'ok',
     servico: 'usuarios',
-    modo: 'demo',
+    modo: deployMode ? 'deploy' : 'demo',
   }));
 
   app.get('/ready', async (_request, reply) => {
@@ -104,6 +104,7 @@ export function buildApp({ pool, directory, logger = false }) {
       },
     },
   }, async (request, reply) => {
+    if (deployMode) throw new ServiceError(403, 'CADASTRO_RESTRITO', 'Cadastro restrito nesta demonstracao.');
     const input = normalizeRegistrationInput(request.body);
     const { usuario, token } = await repository.register(input);
     return reply.code(201).send({
@@ -221,8 +222,14 @@ export function buildApp({ pool, directory, logger = false }) {
     });
 
     // Consulta de usuário por ID (usada para identificar nome e matrícula do responsável em Chaves/Gestão).
-    authenticated.get('/usuarios/:id', { schema: { params } }, async (request) =>
-      repository.read(request.params.id.toLowerCase()));
+    authenticated.get('/usuarios/:id', { schema: { params } }, async (request) => {
+      const targetId = request.params.id.toLowerCase();
+      const isSelf = request.actor.id === targetId;
+      if (!isSelf && request.actor.perfil !== 'funcionario') {
+        throw new ServiceError(403, 'CONSULTA_NAO_AUTORIZADA', 'Consulta restrita ao próprio usuário ou a funcionários.');
+      }
+      return repository.read(targetId, { summary: !isSelf });
+    });
   });
 
   return app;

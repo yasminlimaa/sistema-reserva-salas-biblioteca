@@ -11,7 +11,7 @@ const params = {
   properties: { id: uuid },
 };
 
-export function buildApp({ pool, directory, logger = false }) {
+export function buildApp({ pool, directory, deployMode = false, logger = false }) {
   const app = Fastify({
     logger,
     bodyLimit: 16_384,
@@ -51,7 +51,7 @@ export function buildApp({ pool, directory, logger = false }) {
   app.get('/health', async () => ({
     status: 'ok',
     servico: 'notificacoes',
-    modo: 'demo',
+    modo: deployMode ? 'deploy' : 'demo',
   }));
 
   app.get('/ready', async (_request, reply) => {

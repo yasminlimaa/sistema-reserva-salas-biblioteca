@@ -154,6 +154,7 @@ export default function App() {
           salaId,
           qrConteudo,
           reservaIdEsperada: reservaSelecionada?.reserva_id ?? reservaSelecionada?.id ?? null,
+          token,
         });
 
         if (resultado?.liberado) {
@@ -181,7 +182,7 @@ export default function App() {
         setProcessando(false);
       }
     },
-    [processando, salaId, reservaSelecionada?.reserva_id, reservaSelecionada?.id, agenda?.sala?.nome, atualizarAgenda]
+    [processando, salaId, reservaSelecionada?.reserva_id, reservaSelecionada?.id, agenda?.sala?.nome, atualizarAgenda, token]
   );
 
   const sala = agenda?.sala ?? { id: salaId, nome: `Sala ${salaId}` };

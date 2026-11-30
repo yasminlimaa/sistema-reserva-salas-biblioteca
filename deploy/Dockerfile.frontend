@@ -1,0 +1,20 @@
+FROM node:24-alpine AS build
+WORKDIR /app
+ARG FRONTEND
+COPY ${FRONTEND}/package.json ${FRONTEND}/package-lock.json ./
+RUN npm ci
+COPY ${FRONTEND}/ ./
+ARG VITE_BASE_PATH=/
+ARG VITE_AUTH_PROVIDER=api
+ARG VITE_DISPONIBILIDADE_PROVIDER=api
+ARG VITE_USUARIOS_API_URL=/api/usuarios
+ARG VITE_SALAS_API_URL=/api/salas
+ARG VITE_RESERVAS_API_URL=/api/reservas
+ARG VITE_NOTIFICACOES_API_URL=/api/notificacoes
+ARG VITE_CHAVES_API_URL=/api/chaves
+ARG VITE_PORTA_API_URL=/api/porta
+ENV VITE_BASE_PATH=${VITE_BASE_PATH}
+RUN npm run build
+
+FROM alpine:3.21
+COPY --from=build /app/dist /srv

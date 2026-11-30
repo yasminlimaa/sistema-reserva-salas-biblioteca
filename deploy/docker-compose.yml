@@ -1,0 +1,285 @@
+name: ${COMPOSE_PROJECT_NAME:-biblioteca_academica}
+
+x-backend: &backend
+  restart: unless-stopped
+  networks: [interno]
+  volumes: [postgres_ca:/run/postgres-ca:ro]
+  depends_on:
+    postgres: { condition: service_healthy }
+    rabbitmq: { condition: service_healthy }
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  read_only: true
+  tmpfs: [/tmp]
+
+services:
+  postgres:
+    build: { context: ., dockerfile: Dockerfile.postgres }
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      USUARIOS_DB_PASSWORD: ${USUARIOS_DB_PASSWORD}
+      SALAS_DB_PASSWORD: ${SALAS_DB_PASSWORD}
+      RESERVAS_DB_PASSWORD: ${RESERVAS_DB_PASSWORD}
+      CHAVES_DB_PASSWORD: ${CHAVES_DB_PASSWORD}
+      NOTIFICACOES_DB_PASSWORD: ${NOTIFICACOES_DB_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - postgres_tls:/tls-private
+      - postgres_ca:/run/postgres-ca
+      - ./postgres-init.sh:/docker-entrypoint-initdb.d/10-schema-and-roles.sh:ro
+      - ../codigo/backend:/migrations:ro
+    networks: [interno]
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -h 127.0.0.1 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    security_opt: [no-new-privileges:true]
+
+  rabbitmq:
+    image: rabbitmq:4.2.4-management-alpine
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS}
+    volumes: [rabbitmq_data:/var/lib/rabbitmq]
+    networks: [interno]
+    healthcheck:
+      test: [CMD-SHELL, rabbitmq-diagnostics -q ping]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    security_opt: [no-new-privileges:true]
+
+  usuarios:
+    <<: *backend
+    build: { context: ../codigo/backend, dockerfile: ../../deploy/Dockerfile.backend, args: { SERVICE: usuarios } }
+    environment:
+      NODE_ENV: production
+      DEPLOY_MODE: "true"
+      HOST: 0.0.0.0
+      PORT: 3003
+      PG_CA_CERT_PATH: /run/postgres-ca/ca.crt
+      DATABASE_URL: "postgresql://usuarios_app:${USUARIOS_DB_PASSWORD}@postgres:5432/${POSTGRES_DB}"
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3003/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+
+  salas:
+    <<: *backend
+    build: { context: ../codigo/backend, dockerfile: ../../deploy/Dockerfile.backend, args: { SERVICE: salas } }
+    environment:
+      NODE_ENV: production
+      DEPLOY_MODE: "true"
+      HOST: 0.0.0.0
+      PORT: 3002
+      PG_CA_CERT_PATH: /run/postgres-ca/ca.crt
+      DATABASE_URL: "postgresql://salas_app:${SALAS_DB_PASSWORD}@postgres:5432/${POSTGRES_DB}"
+      USUARIOS_API_URL: "http://usuarios:3003"
+      RESERVAS_API_URL: "http://reservas:3001"
+      PORTA_SALAS_TOKEN: "${PORTA_SALAS_TOKEN}"
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3002/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+
+  reservas:
+    <<: *backend
+    build: { context: ../codigo/backend, dockerfile: ../../deploy/Dockerfile.backend, args: { SERVICE: reservas } }
+    environment:
+      NODE_ENV: production
+      DEPLOY_MODE: "true"
+      HOST: 0.0.0.0
+      PORT: 3001
+      PG_CA_CERT_PATH: /run/postgres-ca/ca.crt
+      DATABASE_URL: "postgresql://reservas_app:${RESERVAS_DB_PASSWORD}@postgres:5432/${POSTGRES_DB}"
+      USUARIOS_API_URL: "http://usuarios:3003"
+      SALAS_API_URL: "http://salas:3002"
+      CHAVES_API_URL: "http://chaves:3004"
+      CHAVES_SERVICE_TOKEN: "${CHAVES_SERVICE_TOKEN}"
+      PORTA_RESERVAS_TOKEN: "${PORTA_RESERVAS_TOKEN}"
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3001/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+
+  chaves:
+    <<: *backend
+    build: { context: ../codigo/backend, dockerfile: ../../deploy/Dockerfile.backend, args: { SERVICE: chaves } }
+    environment:
+      NODE_ENV: production
+      DEPLOY_MODE: "true"
+      HOST: 0.0.0.0
+      PORT: 3004
+      PG_CA_CERT_PATH: /run/postgres-ca/ca.crt
+      DATABASE_URL: "postgresql://chaves_app:${CHAVES_DB_PASSWORD}@postgres:5432/${POSTGRES_DB}"
+      USUARIOS_API_URL: "http://usuarios:3003"
+      SALAS_API_URL: "http://salas:3002"
+      RESERVAS_API_URL: "http://reservas:3001"
+      CHAVES_SERVICE_TOKEN: "${CHAVES_SERVICE_TOKEN}"
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3004/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+
+  notificacoes:
+    <<: *backend
+    build: { context: ../codigo/backend, dockerfile: ../../deploy/Dockerfile.backend, args: { SERVICE: notificacoes } }
+    environment:
+      NODE_ENV: production
+      DEPLOY_MODE: "true"
+      HOST: 0.0.0.0
+      PORT: 3005
+      PG_CA_CERT_PATH: /run/postgres-ca/ca.crt
+      DATABASE_URL: "postgresql://notificacoes_app:${NOTIFICACOES_DB_PASSWORD}@postgres:5432/${POSTGRES_DB}"
+      USUARIOS_API_URL: "http://usuarios:3003"
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3005/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+
+  acesso-porta:
+    restart: unless-stopped
+    networks: [interno]
+    build: { context: ../codigo/backend, dockerfile: ../../deploy/Dockerfile.backend, args: { SERVICE: acesso-porta } }
+    depends_on:
+      usuarios: { condition: service_healthy }
+      salas: { condition: service_healthy }
+      reservas: { condition: service_healthy }
+    environment:
+      NODE_ENV: production
+      DEPLOY_MODE: "true"
+      HOST: 0.0.0.0
+      PORT: 3006
+      USUARIOS_API_URL: "http://usuarios:3003"
+      SALAS_API_URL: "http://salas:3002"
+      RESERVAS_API_URL: "http://reservas:3001"
+      PORTA_RESERVAS_TOKEN: "${PORTA_RESERVAS_TOKEN}"
+      PORTA_SALAS_TOKEN: "${PORTA_SALAS_TOKEN}"
+      PORTA_TERMINAL_TOKEN: "${PORTA_TERMINAL_TOKEN}"
+      QR_SIGNING_SECRET: "${QR_SIGNING_SECRET}"
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3006/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: [/tmp]
+
+  reservas-outbox:
+    <<: *backend
+    build: { context: ../codigo/backend, dockerfile: ../../deploy/Dockerfile.backend, args: { SERVICE: reservas } }
+    command: [node, worker.js]
+    environment:
+      NODE_ENV: production
+      DEPLOY_MODE: "true"
+      PG_CA_CERT_PATH: /run/postgres-ca/ca.crt
+      DATABASE_URL: "postgresql://reservas_app:${RESERVAS_DB_PASSWORD}@postgres:5432/${POSTGRES_DB}"
+      AMQP_URL: "amqp://${RABBITMQ_DEFAULT_USER}:${RABBITMQ_DEFAULT_PASS}@rabbitmq:5672/%2F"
+
+  notificacoes-worker:
+    <<: *backend
+    build: { context: ../codigo/backend, dockerfile: ../../deploy/Dockerfile.backend, args: { SERVICE: notificacoes } }
+    command: [node, worker.js]
+    environment:
+      NODE_ENV: production
+      DEPLOY_MODE: "true"
+      PG_CA_CERT_PATH: /run/postgres-ca/ca.crt
+      DATABASE_URL: "postgresql://notificacoes_app:${NOTIFICACOES_DB_PASSWORD}@postgres:5432/${POSTGRES_DB}"
+      AMQP_URL: "amqp://${RABBITMQ_DEFAULT_USER}:${RABBITMQ_DEFAULT_PASS}@rabbitmq:5672/%2F"
+
+  frontend:
+    build:
+      context: ../codigo
+      dockerfile: ../deploy/Dockerfile.frontend
+      args:
+        FRONTEND: frontend
+        VITE_BASE_PATH: /
+        VITE_AUTH_PROVIDER: api
+        VITE_DISPONIBILIDADE_PROVIDER: api
+        VITE_USUARIOS_API_URL: /api/usuarios
+        VITE_SALAS_API_URL: /api/salas
+        VITE_RESERVAS_API_URL: /api/reservas
+        VITE_NOTIFICACOES_API_URL: /api/notificacoes
+        VITE_CHAVES_API_URL: /api/chaves
+        VITE_PORTA_API_URL: /api/porta
+    volumes: [frontend_main:/out]
+    networks: [interno]
+    command: [sh, -c, "rm -rf /out/* /out/.[!.]* /out/..?* && cp -a /srv/. /out"]
+    restart: "no"
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+
+  porta-sala:
+    build:
+      context: ../codigo
+      dockerfile: ../deploy/Dockerfile.frontend
+      args:
+        FRONTEND: porta-sala
+        VITE_BASE_PATH: /porta/
+        VITE_PORTA_API_URL: /api/porta
+    volumes: [frontend_porta:/out]
+    networks: [interno]
+    command: [sh, -c, "rm -rf /out/* /out/.[!.]* /out/..?* && cp -a /srv/. /out"]
+    restart: "no"
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+
+  caddy:
+    image: caddy:2.10-alpine
+    depends_on:
+      frontend: { condition: service_completed_successfully }
+      porta-sala: { condition: service_completed_successfully }
+      usuarios: { condition: service_healthy }
+      salas: { condition: service_healthy }
+      reservas: { condition: service_healthy }
+      chaves: { condition: service_healthy }
+      notificacoes: { condition: service_healthy }
+      acesso-porta: { condition: service_healthy }
+    ports: ["${HOST_BIND:-127.0.0.1}:${HOST_PORT:-8088}:8080"]
+    environment:
+      SITE_ADDRESS: "${SITE_ADDRESS:-:8080}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - frontend_main:/srv/principal:ro
+      - frontend_porta:/srv/porta:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [interno, borda]
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD-SHELL, "wget -qO- http://127.0.0.1:8080/ >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    read_only: true
+    tmpfs: [/tmp]
+
+networks:
+  interno:
+    internal: true
+  borda: {}
+
+volumes:
+  postgres_tls: {}
+  postgres_ca: {}
+  postgres_data: {}
+  rabbitmq_data: {}
+  frontend_main: {}
+  frontend_porta: {}
+  caddy_data: {}
+  caddy_config: {}

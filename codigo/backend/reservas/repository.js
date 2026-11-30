@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { ServiceError } from './domain.js';
 
-export function createRepository(pool) {
+export function createRepository(pool, { deployMode = false } = {}) {
   async function transaction(operation) {
     const client = await pool.connect();
     try {
@@ -53,7 +53,7 @@ export function createRepository(pool) {
       reservation_id: reservation.reserva_id, occurred_at: new Date().toISOString(),
       correlation_id: correlationId, responsavel_id: reservation.responsavel_id,
       room_id: reservation.sala_id, inicio: reservation.inicio, fim: reservation.fim,
-      simulated: true,
+      simulated: !deployMode,
     };
     // Identidades/salas são fictícias; a operação e a persistência são reais na demo.
     await client.query(`INSERT INTO reservas.outbox (event_id, reservation_id, event_type, payload)
@@ -78,6 +78,26 @@ export function createRepository(pool) {
         ORDER BY r.inicio, r.reserva_id
       `, [data]);
       return rows;
+    },
+    async doorAgendaByRoomAndDate(roomId, data) {
+      const { rows } = await pool.query(`
+        SELECT r.reserva_id, r.sala_id, r.inicio, r.fim, r.status
+        FROM reservas.reservas r
+        WHERE r.sala_id = $1
+          AND r.status = 'confirmada'
+          AND (r.inicio AT TIME ZONE 'America/Fortaleza')::date = $2::date
+        ORDER BY r.inicio, r.reserva_id
+      `, [roomId, data]);
+      return rows;
+    },
+    async readForDoor(id) {
+      const { rows: [reservation] } = await pool.query(`
+        SELECT r.reserva_id, r.sala_id, r.inicio, r.fim, r.status
+        FROM reservas.reservas r
+        WHERE r.reserva_id = $1
+      `, [id]);
+      if (!reservation) throw new ServiceError(404, 'RESERVA_NAO_ENCONTRADA', 'Reserva não encontrada.');
+      return reservation;
     },
     async list(actor, roomId, limit = 50, offset = 0, data = null) {
       const { rows } = await pool.query(`

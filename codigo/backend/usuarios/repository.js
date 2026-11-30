@@ -2,6 +2,8 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import {
   ServiceError,
   formatPublicUser,
+  formatUserSummary,
+  formatStudentValidationItem,
   hashToken,
   verifyPassword,
   hashPassword,
@@ -135,14 +137,14 @@ export function createRepository(pool) {
       `, [tokenSha256]);
     },
 
-    async read(id) {
+    async read(id, { summary = false } = {}) {
       const { rows: [user] } = await pool.query(`
         SELECT usuario_id, nome, email, matricula, unidade, telefone, perfil, ativo, criado_em
         FROM usuarios.usuarios
         WHERE usuario_id = $1
       `, [id]);
       if (!user) throw new ServiceError(404, 'USUARIO_NAO_ENCONTRADO', 'Usuário não encontrado.');
-      return formatPublicUser(user);
+      return summary ? formatUserSummary(user) : formatPublicUser(user);
     },
 
     async searchStudents({ termo = '', limit = 50, offset = 0 } = {}) {
@@ -156,7 +158,7 @@ export function createRepository(pool) {
         ORDER BY nome, usuario_id
         LIMIT $2 OFFSET $3
       `, [cleanTerm, limit, offset]);
-      return rows.map(formatPublicUser);
+      return rows.map(formatUserSummary);
     },
 
     async validateStudents(ids) {
@@ -171,7 +173,7 @@ export function createRepository(pool) {
       if (rows.length !== uniqueIds.length) {
         throw new ServiceError(422, 'DISCENTE_INVALIDO', 'Todos os participantes devem ser discentes ativos cadastrados.');
       }
-      return rows.map(formatPublicUser);
+      return rows.map(formatStudentValidationItem);
     },
   };
 }

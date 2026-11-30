@@ -22,7 +22,7 @@ function ensureEmployee(actor, message) {
   }
 }
 
-export function buildApp({ pool, directory, logger = false }) {
+export function buildApp({ pool, directory, deployMode = false, logger = false }) {
   const app = Fastify({
     logger,
     bodyLimit: 16_384,
@@ -59,12 +59,14 @@ export function buildApp({ pool, directory, logger = false }) {
     });
   });
 
-  app.get('/health', async () => ({
-    status: 'ok',
-    servico: 'salas',
-    modo: 'demo',
-    dependencias: 'usuarios-ficticios-reservas-http',
-  }));
+  app.get('/health', async () => (deployMode
+    ? { status: 'ok', servico: 'salas', modo: 'deploy' }
+    : {
+        status: 'ok',
+        servico: 'salas',
+        modo: 'demo',
+        dependencias: 'usuarios-ficticios-reservas-http',
+      }));
 
   app.get('/ready', async (_request, reply) => {
     try {
@@ -74,6 +76,27 @@ export function buildApp({ pool, directory, logger = false }) {
       return reply.code(503).send({ status: 'indisponivel' });
     }
   });
+
+  if (typeof directory.verifyPortaToken === 'function') {
+    app.get('/interno/porta/salas/:id', {
+      schema: { params },
+      preHandler: async (request) => {
+        const result = directory.verifyPortaToken(request.headers.authorization, 'porta:agenda');
+        if (!result.ok) {
+          throw new ServiceError(401, 'NAO_AUTORIZADO', 'Credencial interna inválida.');
+        }
+      },
+    }, async (request) => {
+      const room = await repository.read(request.params.id.toLowerCase());
+      return {
+        sala_id: room.sala_id,
+        nome: room.nome,
+        capacidade: room.capacidade,
+        bloco: room.bloco,
+        ativa: room.ativa,
+      };
+    });
+  }
 
   app.register(async (authenticated) => {
     authenticated.addHook('preHandler', async (request) => {

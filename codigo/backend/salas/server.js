@@ -1,13 +1,15 @@
 import { createPool, describeDatabaseError } from './db.js';
 import { createDemoAdapter } from './demo.js';
+import { createDeployAdapter } from './deploy.js';
 import { buildApp } from './app.js';
 
 let pool;
 let app;
 try {
-  const directory = createDemoAdapter();
+  const deployMode = process.env.DEPLOY_MODE === 'true';
+  const directory = deployMode ? createDeployAdapter() : createDemoAdapter();
   // Demo deliberadamente restrita à máquina local; não usar para implantação.
-  if (process.env.HOST && process.env.HOST !== '127.0.0.1') {
+  if (!deployMode && process.env.HOST && process.env.HOST !== '127.0.0.1') {
     throw new Error('A demo aceita somente HOST=127.0.0.1.');
   }
   const port = Number(process.env.PORT || 3002);
@@ -26,9 +28,11 @@ try {
   if (!schema.tabela_salas) {
     throw new Error('Aplique as migrações de Salas antes de iniciar.');
   }
-  app = buildApp({ pool, directory, logger: { redact: ['req.headers.authorization'] } });
-  await app.listen({ host: '127.0.0.1', port });
-  console.log(`DEMO LOCAL (Salas): API ativa em http://127.0.0.1:${port}. Cadastro persistido no banco; ocupação consultada em Reservas.`);
+  app = buildApp({ pool, directory, deployMode, logger: { redact: ['req.headers.authorization'] } });
+  await app.listen({ host: deployMode ? '0.0.0.0' : '127.0.0.1', port });
+  console.log(deployMode
+    ? `DEPLOY (Salas): API ativa em http://0.0.0.0:${port}.`
+    : `DEMO LOCAL (Salas): API ativa em http://127.0.0.1:${port}. Cadastro persistido no banco; ocupação consultada em Reservas.`);
   let closing = false;
   async function close() {
     if (closing) return;

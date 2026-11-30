@@ -132,3 +132,24 @@ export function formatPublicUser(row) {
   };
 }
 
+export function formatUserSummary(row) {
+  return {
+    id: row.usuario_id,
+    usuario_id: row.usuario_id,
+    nome: row.nome,
+    matricula: row.matricula,
+    unidade: row.unidade,
+    perfil: row.perfil,
+    ativo: row.ativo,
+  };
+}
+
+export function formatStudentValidationItem(row) {
+  return {
+    id: row.usuario_id,
+    usuario_id: row.usuario_id,
+    perfil: row.perfil,
+    ativo: row.ativo,
+  };
+}
+

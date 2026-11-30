@@ -1,12 +1,14 @@
 import { createPool, describeDatabaseError } from './db.js';
 import { createDemoAdapter } from './demo.js';
+import { createDeployAdapter } from './deploy.js';
 import { buildApp } from './app.js';
 
 let pool;
 let app;
 try {
-  const directory = createDemoAdapter();
-  if (process.env.HOST && process.env.HOST !== '127.0.0.1') {
+  const deployMode = process.env.DEPLOY_MODE === 'true';
+  const directory = deployMode ? createDeployAdapter() : createDemoAdapter();
+  if (!deployMode && process.env.HOST && process.env.HOST !== '127.0.0.1') {
     throw new Error('A demo aceita somente HOST=127.0.0.1.');
   }
   const port = Number(process.env.PORT || 3005);
@@ -25,9 +27,11 @@ try {
   if (!schema.tabela_avisos) {
     throw new Error('Aplique as migrações de Notificações antes de iniciar.');
   }
-  app = buildApp({ pool, directory, logger: { redact: ['req.headers.authorization'] } });
-  await app.listen({ host: '127.0.0.1', port });
-  console.log(`DEMO LOCAL (Notificações): API ativa em http://127.0.0.1:${port}. Avisos persistidos no banco.`);
+  app = buildApp({ pool, directory, deployMode, logger: { redact: ['req.headers.authorization'] } });
+  await app.listen({ host: deployMode ? '0.0.0.0' : '127.0.0.1', port });
+  console.log(deployMode
+    ? `DEPLOY (Notificações): API ativa em http://0.0.0.0:${port}.`
+    : `DEMO LOCAL (Notificações): API ativa em http://127.0.0.1:${port}. Avisos persistidos no banco.`);
   let closing = false;
   async function close() {
     if (closing) return;

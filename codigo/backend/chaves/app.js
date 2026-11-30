@@ -24,7 +24,7 @@ function ensureEmployee(actor, message) {
   }
 }
 
-export function buildApp({ pool, directory, logger = false, serviceToken = process.env.CHAVES_SERVICE_TOKEN }) {
+export function buildApp({ pool, directory, deployMode = false, logger = false, serviceToken = process.env.CHAVES_SERVICE_TOKEN }) {
   const app = Fastify({
     logger,
     bodyLimit: 16_384,
@@ -74,7 +74,7 @@ export function buildApp({ pool, directory, logger = false, serviceToken = proce
   app.get('/health', async () => ({
     status: 'ok',
     servico: 'chaves',
-    modo: 'demo',
+    modo: deployMode ? 'deploy' : 'demo',
   }));
 
   app.get('/ready', async (_request, reply) => {
@@ -101,7 +101,7 @@ export function buildApp({ pool, directory, logger = false, serviceToken = proce
         throw new ServiceError(400, 'ENTRADA_INVALIDA', 'Corpo da requisição inválido.');
       }
       const reservationId = request.params.id.toLowerCase();
-      const reservation = await directory.getReservation(reservationId);
+      const reservation = await directory.getReservation(reservationId, request.headers.authorization);
       const state = await repository.withdraw({
         reservation,
         actor: request.actor,
@@ -131,11 +131,13 @@ export function buildApp({ pool, directory, logger = false, serviceToken = proce
 
     // RF12: Situação e histórico de movimentações da chave de uma reserva (usado em Gestão e no Modal de Histórico).
     authenticated.get('/chaves/reservas/:id', { schema: { params } }, async (request) => {
+      if (deployMode) ensureEmployee(request.actor, 'A consulta de chaves é de uso exclusivo para funcionários da recepção.');
       const reservationId = request.params.id.toLowerCase();
       return repository.getStatusForReservation(reservationId);
     });
 
     authenticated.get('/chaves/reservas/:id/historico', { schema: { params } }, async (request) => {
+      if (deployMode) ensureEmployee(request.actor, 'A consulta de histórico de chaves é de uso exclusivo para funcionários da recepção.');
       const reservationId = request.params.id.toLowerCase();
       return repository.getStatusForReservation(reservationId);
     });
@@ -158,8 +160,8 @@ export function buildApp({ pool, directory, logger = false, serviceToken = proce
       const termoBusca = (request.query.busca || '').trim().toLowerCase();
 
       const [rooms, reservations] = await Promise.all([
-        directory.listRooms(),
-        directory.listReservationsByDate(dataAlvo),
+        directory.listRooms(request.headers.authorization),
+        directory.listReservationsByDate(dataAlvo, request.headers.authorization),
       ]);
 
       const reservationIds = reservations.map((r) => r.reserva_id);
@@ -176,7 +178,7 @@ export function buildApp({ pool, directory, logger = false, serviceToken = proce
         if (reserva) {
           const delivery = deliveries.get(reserva.reserva_id) || null;
           const movements = movementsByReservation.get(reserva.reserva_id) || [];
-          const responsavelUser = await directory.resolveResponsible(reserva.responsavel_id);
+          const responsavelUser = await directory.resolveResponsible(reserva.responsavel_id, request.headers.authorization);
           const inicioHora = formatHourInLibraryTz(reserva.inicio);
           const fimHora = formatHourInLibraryTz(reserva.fim);
           const keyState = computeKeyState(delivery, reserva.fim, now);

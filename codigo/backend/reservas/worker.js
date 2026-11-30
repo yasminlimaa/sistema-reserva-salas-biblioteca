@@ -3,11 +3,17 @@ import { createPool, describeDatabaseError } from './db.js';
 import { createPublisher } from './messaging.js';
 import { dispatchOne } from './outbox.js';
 import { createWorkerLifecycle } from '../worker-lifecycle.mjs';
+import { assertDeployEnvironment } from '../internal-auth.mjs';
 
 const lifecycle = createWorkerLifecycle();
 
 async function main() {
-  if (process.env.DEMO_MODE !== 'true' || process.env.NODE_ENV === 'production') throw new Error('MODO_INVALIDO');
+  const deployMode = process.env.DEPLOY_MODE === 'true';
+  if (deployMode) {
+    assertDeployEnvironment(process.env, ['AMQP_URL']);
+  } else if (process.env.DEMO_MODE !== 'true' || process.env.NODE_ENV === 'production') {
+    throw new Error('MODO_INVALIDO');
+  }
   if (!process.env.AMQP_URL) throw new Error('CONFIGURAR_AMQP_URL');
   const pool = createPool();
   pool.on('error', (error) => console.error(describeDatabaseError(error)));

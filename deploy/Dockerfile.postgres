@@ -1,0 +1,5 @@
+FROM postgres:17.7-alpine
+RUN apk add --no-cache openssl
+COPY postgres-tls.sh /usr/local/bin/postgres-tls.sh
+ENTRYPOINT ["/bin/sh", "/usr/local/bin/postgres-tls.sh"]
+CMD ["postgres"]

@@ -6,12 +6,12 @@ import { ServiceError, validateInterval, validateParticipants } from './domain.j
 const uuid = { type: 'string', format: 'uuid' };
 const params = { type: 'object', required: ['id'], additionalProperties: false, properties: { id: uuid } };
 
-export function buildApp({ pool, directory, logger = false }) {
+export function buildApp({ pool, directory, deployMode = false, logger = false }) {
   const app = Fastify({
     logger, bodyLimit: 16_384, genReqId: () => randomUUID(),
     ajv: { customOptions: { removeAdditional: false } },
   });
-  const repository = createRepository(pool);
+  const repository = createRepository(pool, { deployMode });
   const waiting = [];
   let creating = 0;
 
@@ -56,11 +56,41 @@ export function buildApp({ pool, directory, logger = false }) {
     });
   });
 
-  app.get('/health', async () => ({ status: 'ok', modo: 'demo', dependencias: 'usuarios-e-salas-ficticios' }));
+  app.get('/health', async () => (deployMode
+    ? { status: 'ok', servico: 'reservas', modo: 'deploy' }
+    : { status: 'ok', modo: 'demo', dependencias: 'usuarios-e-salas-ficticios' }));
   app.get('/ready', async (_request, reply) => {
     try { await pool.query('SELECT 1'); return { status: 'ok' }; }
     catch { return reply.code(503).send({ status: 'indisponivel' }); }
   });
+
+  if (typeof directory.verifyPortaToken === 'function') {
+    app.get('/interno/porta/salas/:id/agenda', {
+      schema: {
+        params,
+        querystring: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['data'],
+          properties: { data: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' } },
+        },
+      },
+      preHandler: async (request) => {
+        const result = directory.verifyPortaToken(request.headers.authorization, 'porta:agenda');
+        if (!result.ok) throw new ServiceError(401, 'NAO_AUTORIZADO', 'Credencial interna inválida.');
+      },
+    }, async (request) => ({
+      reservas: await repository.doorAgendaByRoomAndDate(request.params.id.toLowerCase(), request.query.data),
+    }));
+
+    app.get('/interno/porta/reservas/:id', {
+      schema: { params },
+      preHandler: async (request) => {
+        const result = directory.verifyPortaToken(request.headers.authorization, 'porta:validar');
+        if (!result.ok) throw new ServiceError(401, 'NAO_AUTORIZADO', 'Credencial interna inválida.');
+      },
+    }, async (request) => repository.readForDoor(request.params.id.toLowerCase()));
+  }
 
   app.post('/reservas', {
     schema: { body: {
@@ -96,9 +126,11 @@ export function buildApp({ pool, directory, logger = false }) {
       request.actor = await directory.authenticate(request.headers.authorization);
     });
 
-    authenticated.get('/demo/catalogo', async (request) => ({
-      modo: 'demo', usuario: request.actor, ...directory.catalog,
-    }));
+    if (!deployMode) {
+      authenticated.get('/demo/catalogo', async (request) => ({
+        modo: 'demo', usuario: request.actor, ...directory.catalog,
+      }));
+    }
 
     authenticated.get('/disponibilidade', {
       schema: { querystring: { type: 'object', additionalProperties: false,

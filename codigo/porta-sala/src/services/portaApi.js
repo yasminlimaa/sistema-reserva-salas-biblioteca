@@ -39,10 +39,13 @@ export async function carregarAgendaDaPorta(salaId, dataIso, token) {
   }
 }
 
-export async function enviarQrCodeParaPorta({ salaId, qrConteudo, reservaIdEsperada }) {
+export async function enviarQrCodeParaPorta({ salaId, qrConteudo, reservaIdEsperada, token }) {
   const resposta = await fetch(`${BASE_URL}/porta/validar-qr`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: {
+      'content-type': 'application/json',
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+    },
     body: JSON.stringify({ salaId, qrConteudo, reservaIdEsperada }),
   })
   const dados = await resposta.json().catch(() => ({}))
