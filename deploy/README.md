@@ -1,5 +1,7 @@
 # Implantação acadêmica isolada (Google Cloud / Docker Compose)
 
+O cadastro de demonstração é desativado por padrão. Para habilitá-lo deliberadamente, defina `CADASTRO_PUBLICO_DISCENTE=true` no ambiente de implantação e atualize somente o serviço de usuários e o frontend após testes e aprovação. O acesso direto ao formulário é `/?cadastro=1`. Os dados são autodeclarados e não há verificação de vínculo ou e-mail; use dados fictícios e senhas exclusivas. O limite por processo é compartilhado: 120 tentativas de cadastro e 120 de login por minuto; uma única origem pode esgotá-lo. Para desativar, defina a opção como `false` e atualize somente o serviço de usuários. Não exclua dados ou volumes no rollback; as contas criadas permanecem.
+
 Esta pasta contém a configuração completa para publicar os dois frontends (`frontend` em `/` e `porta-sala` em `/porta/`), os seis microsserviços (`usuarios`, `salas`, `reservas`, `chaves`, `notificacoes`, `acesso-porta`), os dois workers (`reservas-outbox`, `notificacoes-worker`), PostgreSQL com TLS 1.3 obrigatório, RabbitMQ e Caddy como proxy reverso em uma única VM Ubuntu com Docker Compose.
 
 ## Arquitetura de segurança adotada

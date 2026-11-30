@@ -62,8 +62,8 @@ function destaqueDe(perfil) {
         <li>
           <span className="numero">2</span>
           <div>
-            <strong>Confirme o e-mail institucional.</strong>
-            É por ele que chegam as notificações das reservas.
+            <strong>Use dados fictícios para a demonstração.</strong>
+            Este ambiente não verifica vínculo institucional.
           </div>
         </li>
         <li>
@@ -163,6 +163,7 @@ export default function CadastroForm({ perfil = 'discente', onSuccess, onIrParaL
       <div className="form-card largo">
         <p className="rotulo-secao">{config.titulo}</p>
         <h2>Seus dados</h2>
+        <p>Ambiente de demonstração acadêmica: use nome, matrícula e endereço fictícios no formato @discente.ufma.br e uma senha exclusiva para esta demonstração. Não há verificação de vínculo ou e-mail.</p>
 
         <form onSubmit={handleSubmit} noValidate>
           <Field label="Nome completo" htmlFor="cad-nome" erro={erros.nome}>

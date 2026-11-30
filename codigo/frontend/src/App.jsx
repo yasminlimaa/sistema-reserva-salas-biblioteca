@@ -15,7 +15,7 @@ import Notificacoes from './pages/Notificacoes.jsx'
 import MeuPerfil from './pages/MeuPerfil.jsx'
 
 export default function App() {
-  const [tela, setTela] = useState('login')
+  const [tela, setTela] = useState(() => new URLSearchParams(window.location.search).get('cadastro') === '1' ? 'cadastro' : 'login')
   // A sessão existe apenas enquanto a aplicação está aberta. Não persistimos o token no navegador.
   const [sessao, setSessao] = useState(null)
   const usuario = sessao?.usuario ?? null
@@ -143,7 +143,7 @@ export default function App() {
       <CadastroForm
         perfil={perfilCadastro}
         onSuccess={iniciarSessao}
-        onIrParaLogin={() => setTela('login')}
+        onIrParaLogin={() => { window.history.replaceState(null, '', window.location.pathname); setTela('login') }}
       />
     )
   }

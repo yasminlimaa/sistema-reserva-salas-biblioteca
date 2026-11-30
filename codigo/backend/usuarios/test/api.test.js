@@ -152,6 +152,50 @@ function createMemoryPool(seed = []) {
   };
 }
 
+test('deploy exige habilitação e cadastro atribui apenas discente', async (t) => {
+  const pool = createMemoryPool();
+  const directory = createDemoAdapter(env);
+  const closed = buildApp({ pool, directory, deployMode: true });
+  const open = buildApp({ pool, directory, deployMode: true, publicRegistration: true });
+  t.after(async () => { await closed.close(); await open.close(); });
+  const payload = { nome: 'Pessoa Ficticia', matricula: '1234567890', unidade: 'Curso', email: 'ficticio@discente.ufma.br', senha: 'senhaFicticia123' };
+  assert.equal((await closed.inject({ method: 'POST', url: '/auth/cadastro', payload })).statusCode, 403);
+  for (const perfil of ['funcionario', 'administrador']) {
+    const res = await open.inject({ method: 'POST', url: '/auth/cadastro', payload: { ...payload, perfil } });
+    assert.ok([400, 403].includes(res.statusCode));
+    assert.equal(res.json().token, undefined);
+  }
+  const created = await open.inject({ method: 'POST', url: '/auth/cadastro', payload });
+  assert.equal(created.statusCode, 201);
+  assert.equal(created.json().usuario.perfil, 'discente');
+  assert.ok(created.json().token);
+  assert.equal((await open.inject({ method: 'POST', url: '/auth/cadastro', payload })).statusCode, 409);
+  assert.equal((await open.inject({ method: 'POST', url: '/auth/cadastro', payload: { ...payload, matricula: '9876543210' } })).statusCode, 409);
+  assert.equal((await open.inject({ method: 'POST', url: '/auth/cadastro', payload: { ...payload, email: 'outro@discente.ufma.br' } })).statusCode, 409);
+  const login = await open.inject({ method: 'POST', url: '/auth/login', payload: { email: payload.email, senha: payload.senha } });
+  assert.equal(login.statusCode, 200);
+  assert.equal(login.json().usuario.perfil, 'discente');
+});
+
+test('limita tentativas de cadastro inclusive entradas inválidas', async (t) => {
+  const app = buildApp({ pool: createMemoryPool(), directory: createDemoAdapter(env), deployMode: true, publicRegistration: true });
+  t.after(() => app.close());
+  for (let i = 0; i < 121; i++) {
+    const res = await app.inject({ method: 'POST', url: '/auth/cadastro', payload: {} });
+    assert.equal(res.statusCode, i === 120 ? 429 : 400);
+  }
+});
+
+test('limita tentativas de login', async (t) => {
+  const app = buildApp({ pool: createMemoryPool(), directory: createDemoAdapter(env) });
+  t.after(() => app.close());
+  for (let i = 0; i < 121; i++) {
+    const res = await app.inject({ method: 'POST', url: '/auth/login', payload: { email: 'teste@discente.ufma.br', senha: 'incorreta' } });
+    if (i === 120) assert.equal(res.statusCode, 429);
+    else assert.equal(res.statusCode, 401);
+  }
+});
+
 test('API de Usuários valida regras de cadastro institucional e autenticação', async (t) => {
   const pool = createMemoryPool([...students, employee]);
   const directory = createDemoAdapter(env);

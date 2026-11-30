@@ -60,6 +60,7 @@ services:
     environment:
       NODE_ENV: production
       DEPLOY_MODE: "true"
+      CADASTRO_PUBLICO_DISCENTE: "${CADASTRO_PUBLICO_DISCENTE:-false}"
       HOST: 0.0.0.0
       PORT: 3003
       PG_CA_CERT_PATH: /run/postgres-ca/ca.crt

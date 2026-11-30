@@ -21,7 +21,7 @@ function extractBearerToken(header) {
   return match ? match[1] : null;
 }
 
-export function buildApp({ pool, directory, deployMode = false, logger = false }) {
+export function buildApp({ pool, directory, deployMode = false, publicRegistration = false, logger = false }) {
   const app = Fastify({
     logger,
     bodyLimit: 16_384,
@@ -29,6 +29,18 @@ export function buildApp({ pool, directory, deployMode = false, logger = false }
     ajv: { customOptions: { removeAdditional: false } },
   });
   const repository = createRepository(pool);
+
+  // Limite global por processo: funciona também atrás do Caddy sem confiar em
+  // cabeçalhos de IP fornecidos pelo cliente. Reiniciar zera os contadores.
+  const attempts = new Map();
+  function limitAttempts(key, max) {
+    const now = Date.now();
+    let entry = attempts.get(key);
+    if (!entry || now >= entry.until) entry = { count: 0, until: now + 60_000 };
+    entry.count += 1;
+    attempts.set(key, entry);
+    if (entry.count > max) throw new ServiceError(429, 'LIMITE_EXCEDIDO', 'Muitas tentativas. Aguarde um minuto.');
+  }
 
   app.setErrorHandler((error, request, reply) => {
     if (error.validation) {
@@ -87,11 +99,12 @@ export function buildApp({ pool, directory, deployMode = false, logger = false }
 
   // RF01: Cadastro público de discente; funcionários são provisionados administrativamente.
   app.post('/auth/cadastro', {
+    onRequest: async () => { limitAttempts('cadastro', 120); },
     schema: {
       body: {
         type: 'object',
         additionalProperties: false,
-        required: ['perfil', 'nome', 'matricula', 'unidade', 'email', 'senha'],
+        required: ['nome', 'matricula', 'unidade', 'email', 'senha'],
         properties: {
           perfil: { type: 'string', enum: ['discente', 'funcionario'] },
           nome: { type: 'string', minLength: 1, maxLength: 120 },
@@ -104,8 +117,9 @@ export function buildApp({ pool, directory, deployMode = false, logger = false }
       },
     },
   }, async (request, reply) => {
-    if (deployMode) throw new ServiceError(403, 'CADASTRO_RESTRITO', 'Cadastro restrito nesta demonstracao.');
-    const input = normalizeRegistrationInput(request.body);
+    if (deployMode && !publicRegistration) throw new ServiceError(403, 'CADASTRO_RESTRITO', 'Cadastro restrito nesta demonstracao.');
+    if (request.body.perfil && request.body.perfil !== 'discente') throw new ServiceError(403, 'CADASTRO_RESTRITO', 'Cadastro restrito a discentes.');
+    const input = normalizeRegistrationInput({ ...request.body, perfil: 'discente' });
     const { usuario, token } = await repository.register(input);
     return reply.code(201).send({
       usuario,
@@ -116,6 +130,7 @@ export function buildApp({ pool, directory, deployMode = false, logger = false }
 
   // RF01: Autenticação de usuário (usado pela tela LoginForm.jsx -> POST /auth/login).
   app.post('/auth/login', {
+    onRequest: async () => { limitAttempts('login', 120); },
     schema: {
       body: {
         type: 'object',

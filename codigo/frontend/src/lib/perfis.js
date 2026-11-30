@@ -9,7 +9,7 @@ export const CONFIG_CADASTRO = {
     rotuloUnidade: 'Curso',
     mensagemUnidade: 'Informe seu curso.',
     dominio: '@discente.ufma.br',
-    buscaMatricula: true,
+    buscaMatricula: false,
     aceite:
       'Li e aceito as regras de uso das salas: mínimo de 3 discentes por reserva e devolução da chave até o fim do horário.',
   },

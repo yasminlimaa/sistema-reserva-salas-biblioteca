@@ -27,7 +27,7 @@ try {
   if (!schema.tabela_usuarios) {
     throw new Error('Aplique as migrações de Usuários antes de iniciar.');
   }
-  app = buildApp({ pool, directory, deployMode, logger: { redact: ['req.headers.authorization', 'req.body.senha'] } });
+  app = buildApp({ pool, directory, deployMode, publicRegistration: process.env.CADASTRO_PUBLICO_DISCENTE === 'true', logger: { redact: ['req.headers.authorization', 'req.body.senha'] } });
   await app.listen({ host: deployMode ? '0.0.0.0' : '127.0.0.1', port });
   console.log(deployMode
     ? `DEPLOY (Usuários): API ativa em http://0.0.0.0:${port}.`
