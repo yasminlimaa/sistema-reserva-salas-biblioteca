@@ -93,6 +93,14 @@ O leitor de câmera do painel `/porta/` exige contexto seguro HTTPS em navegador
 
 ## Operação na apresentação
 
+Para provisionar um funcionário de forma administrativa, após disponibilizar a imagem de `usuarios` que inclui `provisionar-funcionario.js`, execute em um terminal interativo na VM:
+
+```sh
+docker compose --env-file .env -f docker-compose.yml -f docker-compose.https.yml exec usuarios node provisionar-funcionario.js
+```
+
+Informe nome, e-mail `@ufma.br`, SIAPE de sete dígitos, unidade, telefone opcional e senha no prompt sem eco. A operação cria exclusivamente uma conta de funcionário e falha em caso de duplicidade; não altera usuários existentes. A pessoa pode entrar no painel `/porta/` com e-mail e senha; a credencial de terminal continua disponível.
+
 - **Frontend principal:** `https://<SITE_ADDRESS>/`
 - **Painel da porta (leitor QR):** `https://<SITE_ADDRESS>/porta/?sala=20000000-0000-4000-8000-000000000001` (ou `...0002`, `...0003`)
   - No campo *Credencial de funcionário* do painel `/porta/`, informe `PORTA_TERMINAL_TOKEN` (de `deploy/.env`) ou um token de sessão de `funcionario`.

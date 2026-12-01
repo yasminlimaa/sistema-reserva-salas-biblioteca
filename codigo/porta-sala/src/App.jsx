@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import LeitorCameraQr from './components/LeitorCameraQr.jsx';
 import { carregarAgendaDaPorta, enviarQrCodeParaPorta } from './services/portaApi.js';
+import { entrarFuncionario, encerrarSessao } from './services/auth.js';
 import './App.css';
 
 function obterSalaInicial() {
@@ -65,6 +66,11 @@ function IconePin() {
 
 export default function App() {
   const [token, setToken] = useState('');
+  const [email, setEmail] = useState('');
+  const [senha, setSenha] = useState('');
+  const [erroLogin, setErroLogin] = useState('');
+  const [entrando, setEntrando] = useState(false);
+  const [sessaoFuncionario, setSessaoFuncionario] = useState(false);
   const [salaId] = useState(obterSalaInicial);
   const [dataHoje] = useState(hojeIsoLocal);
   const [agenda, setAgenda] = useState(() => ({
@@ -84,6 +90,7 @@ export default function App() {
   const [processando, setProcessando] = useState(false);
 
   const atualizarAgenda = useCallback(async () => {
+    if (!token) { setCarregando(false); return; }
     setCarregando(true);
     try {
       const dados = await carregarAgendaDaPorta(salaId, dataHoje, token);
@@ -190,9 +197,34 @@ export default function App() {
   const infoLocal = sala.localizacao || sala.bloco || 'Biblioteca Central';
   const reservas = Array.isArray(agenda?.reservas) ? agenda.reservas : [];
 
+  async function login(event) {
+    event.preventDefault();
+    setEntrando(true); setErroLogin('');
+    try {
+      const credencial = await entrarFuncionario(email, senha);
+      setSenha(''); setToken(credencial); setSessaoFuncionario(true);
+    } catch { setSenha(''); setErroLogin('Não foi possível entrar. Confira as credenciais de funcionário.'); }
+    finally { setEntrando(false); }
+  }
+
+  async function sair() {
+    const anterior = token;
+    setToken(''); setSessaoFuncionario(false); setCameraAtiva(false); setReservaSelecionada(null);
+    setAgenda({ sala: { id: salaId, nome: `Sala ${salaId}` }, data: dataHoje, reservas: [], aviso: '' });
+    if (anterior && sessaoFuncionario) { try { await encerrarSessao(anterior); } catch { /* sessão local descartada */ } }
+  }
+
   return (
     <main className="porta-layout">
-      <label>Credencial de funcionário <input type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" /></label>
+      {!sessaoFuncionario ? <div>
+        <form onSubmit={login}>
+          <label>E-mail institucional <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" required /></label>
+          <label>Senha <input type="password" value={senha} onChange={(e) => setSenha(e.target.value)} autoComplete="current-password" required /></label>
+          <button type="submit" disabled={entrando}>{entrando ? 'Entrando…' : 'Entrar como funcionário'}</button>
+          {erroLogin && <p role="alert">{erroLogin}</p>}
+        </form>
+        <label>Credencial de terminal <input type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" /></label>
+      </div> : <button type="button" onClick={sair}>Sair</button>}
       <section className="porta-coluna-esquerda">
         <header className="porta-sala-header">
           <div className="porta-topo-meta">
