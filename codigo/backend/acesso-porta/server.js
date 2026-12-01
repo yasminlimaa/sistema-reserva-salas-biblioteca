@@ -1,7 +1,9 @@
 import { buildApp } from './app.js';
 import { createDeployConfig } from './deploy.js';
+import { criarPool } from './db.js';
 
 let app;
+let pool;
 try {
   const deployMode = process.env.DEPLOY_MODE === 'true';
   const port = Number(process.env.PORT || 3006);
@@ -13,11 +15,25 @@ try {
     throw new Error('A demo aceita somente HOST=127.0.0.1.');
   }
 
+  const redactPaths = [
+    'req.headers.authorization',
+    'req.headers.cookie',
+    'res.headers["set-cookie"]',
+    'res.headers.set-cookie',
+    'req.body.codigo',
+    'req.body.qrConteudo',
+  ];
   const options = deployMode
-    ? { ...createDeployConfig(), logger: { redact: ['req.headers.authorization'] } }
-    : { logger: { redact: ['req.headers.authorization'] } };
+    ? { ...createDeployConfig(), logger: { redact: redactPaths } }
+    : { logger: { redact: redactPaths } };
+
+  if (deployMode || process.env.DATABASE_URL) {
+    pool = criarPool();
+    options.persistencePool = pool;
+  }
 
   app = buildApp(options);
+  pool = undefined; // O hook de fechamento do aplicativo passa a ser o responsável.
   await app.listen({ port, host });
   console.log(deployMode
     ? `DEPLOY (Acesso à Porta): API ativa em http://${host}:${port}.`
@@ -32,7 +48,9 @@ try {
   process.once('SIGINT', close);
   process.once('SIGTERM', close);
 } catch (error) {
-  console.error('Não foi possível iniciar o serviço de Acesso à Porta:', error.message);
+  const mensagemSegura = String(error?.message || 'erro desconhecido').replace(/(postgres(?:ql)?:\/\/)[^@\s]+@/gi, '$1[REDACTED]@');
+  console.error('Não foi possível iniciar o serviço de Acesso à Porta:', mensagemSegura);
   await app?.close();
+  await pool?.end();
   process.exitCode = 1;
 }

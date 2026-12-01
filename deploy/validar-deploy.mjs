@@ -32,9 +32,11 @@ function dateInFortaleza(date) {
   }).format(date);
 }
 
-async function req(baseUrl, path, { method = 'GET', token, body, redirect = 'manual' } = {}) {
+async function req(baseUrl, path, { method = 'GET', token, cookie, origin, body, redirect = 'manual' } = {}) {
   const headers = {};
   if (token) headers.authorization = `Bearer ${token}`;
+  if (cookie) headers.cookie = cookie;
+  if (origin) headers.origin = origin;
   if (body !== undefined) headers['content-type'] = 'application/json';
   const response = await fetch(`${baseUrl}${path}`, {
     method,
@@ -71,6 +73,10 @@ async function main() {
   const { baseUrl } = args;
   const portaTerminalToken = deployEnv.PORTA_TERMINAL_TOKEN;
   assert.ok(portaTerminalToken && portaTerminalToken.length >= 32, 'PORTA_TERMINAL_TOKEN ausente no .env');
+  const codigoPareamento = process.env.PORTA_VALIDACAO_CODIGO;
+  assert.ok(/^https:\/\//i.test(baseUrl), 'Validação da porta exige HTTPS.');
+  assert.ok(/^[A-Za-z0-9_-]{43}$/.test(codigoPareamento || ''), 'Provisione o leitor 1 e informe PORTA_VALIDACAO_CODIGO de forma protegida antes da validação.');
+  let cookieDispositivo;
 
   const checks = [];
   async function step(name, fn) {
@@ -337,30 +343,67 @@ async function main() {
       method: 'POST', token: tokenDiscente1, body: { qrConteudo, salaId, reservaIdEsperada: reservaId },
     })).status, 403);
 
-    // Token do terminal da porta acessa agenda (sem PII) e valida QR, mas não leituras-qr
+    // A credencial antiga, a sessão isolada e o dispositivo isolado não autorizam a operação da porta.
+    const baseOrigin = new URL(baseUrl).origin;
     assert.equal((await req(baseUrl, '/api/porta/porta/leituras-qr', { token: portaTerminalToken })).status, 401);
-    const agenda = await req(baseUrl, `/api/porta/porta/${salaId}/dia?data=${dataHoje}`, { token: portaTerminalToken });
+    assert.equal((await req(baseUrl, `/api/porta/porta/${salaId}/dia?data=${dataHoje}`, { token: portaTerminalToken })).status, 401);
+    assert.equal((await req(baseUrl, `/api/porta/porta/dia?data=${dataHoje}`, { token: portaTerminalToken })).status, 401);
+    assert.equal((await req(baseUrl, '/api/porta/porta/validar-qr', {
+      method: 'POST', token: portaTerminalToken, origin: baseOrigin, body: { qrConteudo, salaId, reservaIdEsperada: reservaId },
+    })).status, 401);
+    assert.equal((await req(baseUrl, '/api/porta/porta/dia', { token: tokenFuncionario })).status, 403);
+    assert.equal((await req(baseUrl, '/api/porta/porta/validar-qr', {
+      method: 'POST', token: tokenFuncionario, origin: baseOrigin, body: { qrConteudo, salaId, reservaIdEsperada: reservaId },
+    })).status, 403);
+    const pareado = await req(baseUrl, '/api/porta/porta/parear', { method: 'POST', origin: baseOrigin, body: { codigo: codigoPareamento } });
+    assert.equal(pareado.status, 200);
+    const setCookie = pareado.headers.get('set-cookie') || '';
+    assert.ok(setCookie.includes('HttpOnly') && setCookie.includes('Secure') && setCookie.includes('SameSite=Strict'));
+    cookieDispositivo = setCookie.split(';')[0];
+    assert.ok(cookieDispositivo.startsWith('__Host-porta_dispositivo='));
+    assert.equal((await req(baseUrl, '/api/porta/porta/dia', { cookie: cookieDispositivo })).status, 401);
+    assert.equal((await req(baseUrl, '/api/porta/porta/validar-qr', {
+      method: 'POST', cookie: cookieDispositivo, origin: baseOrigin, body: { qrConteudo, salaId, reservaIdEsperada: reservaId },
+    })).status, 401);
+    assert.equal((await req(baseUrl, '/api/porta/porta/validar-qr', {
+      method: 'POST', token: portaTerminalToken, cookie: cookieDispositivo, origin: baseOrigin, body: { qrConteudo, salaId, reservaIdEsperada: reservaId },
+    })).status, 401);
+
+    // Sala determinada pelo backend: tentar alterar a sala na URL ou query é ignorado.
+    const agenda = await req(baseUrl, `/api/porta/porta/${pres.SALA_02_ID}/dia?data=${dataHoje}&salaId=${pres.SALA_03_ID}`, { token: tokenFuncionario, cookie: cookieDispositivo });
     assert.equal(agenda.status, 200);
+    assert.equal(agenda.json.sala.sala_id, salaId);
     const itemAgenda = agenda.json.reservas.find((r) => r.reserva_id === reservaId);
     assert.ok(itemAgenda);
     assert.equal(itemAgenda.participante_ids, undefined);
     assert.equal(itemAgenda.responsavel_id, undefined);
 
+    // Origem externa é recusada mesmo com sessão e dispositivo válidos.
+    assert.equal((await req(baseUrl, '/api/porta/porta/validar-qr', {
+      method: 'POST', token: tokenFuncionario, cookie: cookieDispositivo, origin: 'https://origem-invalida.exemplo', body: { qrConteudo, salaId: pres.SALA_02_ID, reservaIdEsperada: reservaId },
+    })).status, 403);
+
+    // Mesmo enviando salaId de outra sala no corpo, o backend usa exclusivamente a sala do dispositivo.
     const validado = await req(baseUrl, '/api/porta/porta/validar-qr', {
       method: 'POST',
-      token: portaTerminalToken,
-      body: { qrConteudo, salaId, reservaIdEsperada: reservaId },
+      token: tokenFuncionario,
+      cookie: cookieDispositivo,
+      origin: baseOrigin,
+      body: { qrConteudo, salaId: pres.SALA_02_ID, reservaIdEsperada: reservaId },
     });
     assert.equal(validado.status, 200);
     assert.equal(validado.json.liberado, true);
     assert.equal(validado.json.abertura.acionado, true);
     assert.equal(validado.json.abertura.modo, 'simulado');
+    assert.equal(validado.json.reserva.sala_id, salaId);
     assert.equal(validado.json.reserva.participante_ids, undefined);
 
     // Reuso imediato bloqueado (409)
     const reuso = await req(baseUrl, '/api/porta/porta/validar-qr', {
       method: 'POST',
-      token: portaTerminalToken,
+      token: tokenFuncionario,
+      cookie: cookieDispositivo,
+      origin: baseOrigin,
       body: { qrConteudo, salaId, reservaIdEsperada: reservaId },
     });
     assert.equal(reuso.status, 409);

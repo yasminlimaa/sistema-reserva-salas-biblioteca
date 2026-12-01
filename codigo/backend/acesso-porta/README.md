@@ -11,7 +11,7 @@ node --env-file=codigo/backend/reservas/.env.app --env-file=codigo/backend/reser
 cd codigo/porta-sala; npm run dev
 ```
 
-Abra `http://127.0.0.1:5174/?sala=<UUID-da-sala>`. O proxy Vite encaminha `/api/porta` para a API local da porta. O frontend principal tambem encaminha essa rota para exibir a leitura no Servico de Chaves.
+O proxy Vite encaminha `/api/porta` para a API local da porta. O pareamento seguro exige HTTPS de mesma origem, PostgreSQL com a migração de leitores e a CA configurada. A URL ou parâmetro `sala` não determina a sala do dispositivo. O frontend principal também encaminha essa rota para exibir a leitura no Serviço de Chaves.
 
 ## Regras verificadas
 
@@ -29,4 +29,12 @@ Configure `QR_SIGNING_SECRET` no ambiente do processo da porta com segredo aleat
 
 A assinatura protege a integridade e autenticidade do token, não identifica fisicamente quem o apresenta: o portador pode compartilhá-lo até expirar. A abertura permanece simulada; leituras e bloqueio temporário de repetição ficam em memória e não sobrevivem a reinício.
 
-O supervisor `node codigo/carga/demonstrar-qrcode.mjs` gera o segredo temporário em memória e usa as variáveis `INTEGRATION_*` locais descritas nos testes de integração. O relatório de uma execução anterior ao QR assinado não comprova o novo fluxo.
+## Concorrência e limites da revogação
+
+O serviço valida o dispositivo no início da requisição e novamente em um ponto de autorização transacional (`SELECT ... FOR SHARE` em `acesso_porta.leitores`) imediatamente antes do acionamento da porta em `POST /porta/validar-qr` e antes da resposta de `GET /porta/dia`. Como revogação e substituição usam `SELECT ... FOR UPDATE` na mesma linha do leitor (e a mesma ordem de bloqueio `leitores -> pareamentos` no pareamento), há serialização estrita sem deadlocks:
+
+- Revogação iniciada ou concluída antes do ponto de autorização bloqueia a abertura (`403`) sem acionar a porta.
+- Operação que já alcançou efetivamente o ponto de autorização (`FOR SHARE` adquirido) não é cancelada retroativamente; a revogação aguarda a conclusão desse ponto crítico e só então confirma, garantindo que nenhuma abertura ocorra após o término da revogação.
+- A sessão do funcionário é verificada no microsserviço `usuarios` via HTTP; não há transação distribuída (2PC) entre `usuarios` e `acesso-porta` para um logout concorrente após `/auth/me`.
+
+O supervisor `node codigo/carga/demonstrar-qrcode.mjs` usa o contrato anterior e não comprova o novo fluxo autenticado por dispositivo. Para a matriz com PostgreSQL descartável, execute `node codigo/backend/acesso-porta/integration/postgres-descartavel.mjs` na raiz, em ambiente Docker local autorizado.

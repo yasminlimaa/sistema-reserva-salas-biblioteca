@@ -1,13 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import LeitorCameraQr from './components/LeitorCameraQr.jsx';
-import { carregarAgendaDaPorta, enviarQrCodeParaPorta } from './services/portaApi.js';
+import { carregarAgendaDaPorta, enviarQrCodeParaPorta, consultarDispositivo, parearDispositivo } from './services/portaApi.js';
 import { entrarFuncionario, encerrarSessao } from './services/auth.js';
 import './App.css';
-
-function obterSalaInicial() {
-  const params = new URLSearchParams(window.location.search);
-  return params.get('sala') || import.meta.env.VITE_SALA_ID || '20000000-0000-4000-8000-000000000002';
-}
 
 function hojeIsoLocal() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Fortaleza', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -65,16 +60,20 @@ function IconePin() {
 }
 
 export default function App() {
+  const [estadoDispositivo, setEstadoDispositivo] = useState('verificando');
+  const [codigoPareamento, setCodigoPareamento] = useState('');
+  const [erroPareamento, setErroPareamento] = useState('');
+  const [pareando, setPareando] = useState(false);
   const [token, setToken] = useState('');
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [erroLogin, setErroLogin] = useState('');
   const [entrando, setEntrando] = useState(false);
   const [sessaoFuncionario, setSessaoFuncionario] = useState(false);
-  const [salaId] = useState(obterSalaInicial);
+  const [mostrarSenha, setMostrarSenha] = useState(false);
   const [dataHoje] = useState(hojeIsoLocal);
   const [agenda, setAgenda] = useState(() => ({
-    sala: { id: salaId, nome: `Sala ${salaId}` },
+    sala: null,
     data: hojeIsoLocal(),
     reservas: [],
     aviso: '',
@@ -93,9 +92,24 @@ export default function App() {
     if (!token) { setCarregando(false); return; }
     setCarregando(true);
     try {
-      const dados = await carregarAgendaDaPorta(salaId, dataHoje, token);
+      const dados = await carregarAgendaDaPorta(dataHoje, token);
+      if (dados?.status === 401) {
+        setToken(''); setSessaoFuncionario(false); setCameraAtiva(false); setReservaSelecionada(null);
+        setErroLogin('Sessão encerrada ou expirada. Faça login novamente.');
+        return;
+      }
+      if (dados?.status === 403) {
+        const estado = await consultarDispositivo().catch(() => null);
+        if (estado && !estado.pareado) {
+          setCameraAtiva(false); setReservaSelecionada(null);
+          setAgenda({ sala: null, data: dataHoje, reservas: [], aviso: '' });
+          setErroPareamento('Dispositivo revogado ou não pareado. Informe um novo código.');
+          setEstadoDispositivo('nao-pareado');
+          return;
+        }
+      }
       setAgenda({
-        sala: dados?.sala ?? { id: salaId, nome: `Sala ${salaId}` },
+        sala: dados?.sala ?? null,
         data: dados?.data ?? dataHoje,
         reservas: Array.isArray(dados?.reservas) ? dados.reservas : [],
         aviso: dados?.aviso ?? '',
@@ -115,7 +129,11 @@ export default function App() {
     } finally {
       setCarregando(false);
     }
-  }, [salaId, dataHoje, token]);
+  }, [dataHoje, token]);
+
+  useEffect(() => {
+    consultarDispositivo().then((dados) => setEstadoDispositivo(dados.pareado ? 'pareado' : 'nao-pareado')).catch(() => setEstadoDispositivo('erro'));
+  }, []);
 
   useEffect(() => {
     atualizarAgenda();
@@ -158,16 +176,30 @@ export default function App() {
       setProcessando(true);
       try {
         const resultado = await enviarQrCodeParaPorta({
-          salaId,
           qrConteudo,
           reservaIdEsperada: reservaSelecionada?.reserva_id ?? reservaSelecionada?.id ?? null,
           token,
         });
 
+        if (resultado?.status === 401) {
+          setToken(''); setSessaoFuncionario(false); setCameraAtiva(false); setReservaSelecionada(null);
+          setErroLogin('Sessão encerrada ou expirada. Faça login novamente.');
+          return;
+        }
+        if (resultado?.status === 403) {
+          const estado = await consultarDispositivo().catch(() => null);
+          if (estado && !estado.pareado) {
+            setCameraAtiva(false); setReservaSelecionada(null);
+            setAgenda({ sala: null, data: dataHoje, reservas: [], aviso: '' });
+            setErroPareamento('Dispositivo revogado ou não pareado. Informe um novo código.');
+            setEstadoDispositivo('nao-pareado');
+            return;
+          }
+        }
         if (resultado?.liberado) {
           setStatusPorta({
             tipo: 'aberto',
-            mensagem: `Porta aberta — ${resultado?.reserva?.salaNome || agenda?.sala?.nome || salaId}`,
+            mensagem: `Porta aberta — ${resultado?.reserva?.salaNome || agenda?.sala?.nome || 'sala vinculada'}`,
           });
           setCameraAtiva(false);
           setReservaSelecionada(null);
@@ -189,11 +221,11 @@ export default function App() {
         setProcessando(false);
       }
     },
-    [processando, salaId, reservaSelecionada?.reserva_id, reservaSelecionada?.id, agenda?.sala?.nome, atualizarAgenda, token]
+    [processando, reservaSelecionada?.reserva_id, reservaSelecionada?.id, agenda?.sala?.nome, atualizarAgenda, token]
   );
 
-  const sala = agenda?.sala ?? { id: salaId, nome: `Sala ${salaId}` };
-  const etiquetaSala = sala.nome || `Sala ${salaId}`;
+  const sala = agenda?.sala ?? { nome: 'Sala não disponível' };
+  const etiquetaSala = sala.nome || 'Sala não disponível';
   const infoLocal = sala.localizacao || sala.bloco || 'Biblioteca Central';
   const reservas = Array.isArray(agenda?.reservas) ? agenda.reservas : [];
 
@@ -210,21 +242,40 @@ export default function App() {
   async function sair() {
     const anterior = token;
     setToken(''); setSessaoFuncionario(false); setCameraAtiva(false); setReservaSelecionada(null);
-    setAgenda({ sala: { id: salaId, nome: `Sala ${salaId}` }, data: dataHoje, reservas: [], aviso: '' });
+    setAgenda({ sala: null, data: dataHoje, reservas: [], aviso: '' });
     if (anterior && sessaoFuncionario) { try { await encerrarSessao(anterior); } catch { /* sessão local descartada */ } }
   }
 
+  if (estadoDispositivo !== 'pareado') return (
+    <main className="login-layout"><section className="login-card" aria-labelledby="parear-titulo">
+      <div className="login-marca"><span className="login-marca-icone" aria-hidden="true"><IconeCalendario /></span><span>Biblioteca UFMA<small>PORTA-SALA</small></span></div>
+      <h1 id="parear-titulo">Configuração do dispositivo</h1>
+      {estadoDispositivo === 'verificando' ? <p className="login-subtitulo">Verificando dispositivo…</p> : estadoDispositivo === 'erro' ? <p className="login-erro" role="alert">Não foi possível verificar o dispositivo. Recarregue a página.</p> : <><p className="login-subtitulo">Dispositivo não pareado. Informe o código fornecido pelo administrador.</p><form className="login-form" onSubmit={async (event) => { event.preventDefault(); setPareando(true); setErroPareamento(''); try { await parearDispositivo(codigoPareamento); setCodigoPareamento(''); const estado = await consultarDispositivo(); if (!estado.pareado) throw new Error('O navegador não aceitou a credencial. Verifique se a conexão usa HTTPS.'); setEstadoDispositivo('pareado'); } catch (erro) { setCodigoPareamento(''); setErroPareamento(erro.message); } finally { setPareando(false); } }}><label htmlFor="codigo-pareamento">Código de pareamento</label><input id="codigo-pareamento" type="password" value={codigoPareamento} onChange={(e) => setCodigoPareamento(e.target.value)} autoComplete="off" required />{erroPareamento && <p className="login-erro" role="alert">{erroPareamento}</p>}<button className="login-entrar" type="submit" disabled={pareando}>{pareando ? 'Pareando…' : 'Parear dispositivo'}</button></form></>}
+    </section></main>
+  );
+
+  if (!sessaoFuncionario) return (
+    <main className="login-layout">
+      <section className="login-card" aria-labelledby="login-titulo">
+        <div className="login-marca"><span className="login-marca-icone" aria-hidden="true"><IconeCalendario /></span><span>Biblioteca UFMA<small>PORTA-SALA</small></span></div>
+        <h1 id="login-titulo">Acesso do funcionário</h1>
+        <p className="login-subtitulo">Entre com suas credenciais institucionais</p>
+        <p className="login-subtitulo" role="status">Dispositivo pareado.</p>
+        <form className="login-form" onSubmit={login}>
+          <label htmlFor="email">E-mail institucional</label>
+          <input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" placeholder="nome@ufma.br" required />
+          <label htmlFor="senha">Senha</label>
+          <div className="login-senha"><input id="senha" type={mostrarSenha ? 'text' : 'password'} value={senha} onChange={(e) => setSenha(e.target.value)} autoComplete="current-password" required /><button type="button" onClick={() => setMostrarSenha(!mostrarSenha)} aria-label={mostrarSenha ? 'Ocultar senha' : 'Mostrar senha'}>{mostrarSenha ? 'Ocultar' : 'Mostrar'}</button></div>
+          {erroLogin && <p className="login-erro" role="alert">{erroLogin}</p>}
+          <button className="login-entrar" type="submit" disabled={entrando}>{entrando && <span className="login-spinner" aria-hidden="true" />}{entrando ? 'Entrando…' : 'Entrar'}</button>
+        </form>
+      </section>
+    </main>
+  );
+
   return (
     <main className="porta-layout">
-      {!sessaoFuncionario ? <div>
-        <form onSubmit={login}>
-          <label>E-mail institucional <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" required /></label>
-          <label>Senha <input type="password" value={senha} onChange={(e) => setSenha(e.target.value)} autoComplete="current-password" required /></label>
-          <button type="submit" disabled={entrando}>{entrando ? 'Entrando…' : 'Entrar como funcionário'}</button>
-          {erroLogin && <p role="alert">{erroLogin}</p>}
-        </form>
-        <label>Credencial de terminal <input type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" /></label>
-      </div> : <button type="button" onClick={sair}>Sair</button>}
+      <div className="porta-sessao"><button type="button" onClick={sair}>Sair</button></div>
       <section className="porta-coluna-esquerda">
         <header className="porta-sala-header">
           <div className="porta-topo-meta">

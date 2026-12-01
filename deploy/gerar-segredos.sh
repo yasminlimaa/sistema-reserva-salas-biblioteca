@@ -25,6 +25,7 @@ SALAS_DB_PASSWORD=$(segredo)
 RESERVAS_DB_PASSWORD=$(segredo)
 CHAVES_DB_PASSWORD=$(segredo)
 NOTIFICACOES_DB_PASSWORD=$(segredo)
+ACESSO_PORTA_DB_PASSWORD=$(segredo)
 EOF
 chmod 600 "$destino"
 echo "Arquivo de segredos criado com permissão 0600; nenhum segredo foi exibido."

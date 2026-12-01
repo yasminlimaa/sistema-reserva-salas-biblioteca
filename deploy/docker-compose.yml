@@ -25,6 +25,7 @@ services:
       RESERVAS_DB_PASSWORD: ${RESERVAS_DB_PASSWORD}
       CHAVES_DB_PASSWORD: ${CHAVES_DB_PASSWORD}
       NOTIFICACOES_DB_PASSWORD: ${NOTIFICACOES_DB_PASSWORD}
+      ACESSO_PORTA_DB_PASSWORD: ${ACESSO_PORTA_DB_PASSWORD:?Defina ACESSO_PORTA_DB_PASSWORD}
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - postgres_tls:/tls-private
@@ -151,8 +152,10 @@ services:
   acesso-porta:
     restart: unless-stopped
     networks: [interno]
+    volumes: [postgres_ca:/run/postgres-ca:ro]
     build: { context: ../codigo/backend, dockerfile: ../../deploy/Dockerfile.backend, args: { SERVICE: acesso-porta } }
     depends_on:
+      postgres: { condition: service_healthy }
       usuarios: { condition: service_healthy }
       salas: { condition: service_healthy }
       reservas: { condition: service_healthy }
@@ -161,6 +164,8 @@ services:
       DEPLOY_MODE: "true"
       HOST: 0.0.0.0
       PORT: 3006
+      PG_CA_CERT_PATH: /run/postgres-ca/ca.crt
+      DATABASE_URL: "postgresql://acesso_porta_login:${ACESSO_PORTA_DB_PASSWORD:?Defina ACESSO_PORTA_DB_PASSWORD}@postgres:5432/${POSTGRES_DB}"
       USUARIOS_API_URL: "http://usuarios:3003"
       SALAS_API_URL: "http://salas:3002"
       RESERVAS_API_URL: "http://reservas:3001"
@@ -169,7 +174,7 @@ services:
       PORTA_TERMINAL_TOKEN: "${PORTA_TERMINAL_TOKEN}"
       QR_SIGNING_SECRET: "${QR_SIGNING_SECRET}"
     healthcheck:
-      test: [CMD, node, -e, "fetch('http://127.0.0.1:3006/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3006/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 10s
       timeout: 3s
       retries: 12

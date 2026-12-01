@@ -27,6 +27,34 @@ body {
   color: var(--texto-claro);
 }
 
+.login-layout { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: radial-gradient(circle at 50% 0%, #1b4932, #0c2218 65%); }
+.login-card { width: min(100%, 450px); padding: clamp(24px, 6vw, 42px); border: 1px solid rgba(255,255,255,.14); border-radius: 24px; background: #133123; box-shadow: 0 24px 70px rgba(0,0,0,.3); }
+.login-marca { display: flex; align-items: center; gap: 12px; font-weight: 750; font-size: 18px; }
+.login-marca-icone { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 14px; background: #0d7a55; }
+.login-marca small { display: block; color: #a9c6b7; letter-spacing: .14em; font-size: 10px; margin-top: 3px; }
+.login-card h1 { margin: 34px 0 8px; font-size: clamp(25px, 6vw, 30px); letter-spacing: -.03em; }
+.login-subtitulo { color: #c1d4ca; margin: 0 0 28px; line-height: 1.5; }
+.login-form { display: grid; gap: 9px; }
+.login-form label { font-size: 14px; font-weight: 650; margin-top: 8px; }
+.login-form input { width: 100%; min-width: 0; height: 50px; border: 1px solid #9cb7aa; border-radius: 10px; padding: 0 14px; background: #fff; color: #10281b; font: inherit; }
+.login-form input:focus-visible, .login-card button:focus-visible, .login-card summary:focus-visible { outline: 3px solid #79dbad; outline-offset: 2px; }
+.login-senha { display: flex; position: relative; }
+.login-senha input { padding-right: 80px; }
+.login-senha button { position: absolute; right: 8px; top: 5px; height: 40px; border: 0; background: transparent; color: #176344; cursor: pointer; font-weight: 700; }
+.login-entrar, .login-secundario { min-height: 50px; border-radius: 10px; font: inherit; font-weight: 700; cursor: pointer; }
+.login-entrar { margin-top: 15px; border: 0; background: #0d8a60; color: white; display: flex; justify-content: center; align-items: center; gap: 10px; }
+.login-entrar:hover { background: #10a270; }
+.login-entrar:disabled { opacity: .7; cursor: wait; }
+.login-spinner { width: 18px; height: 18px; border: 2px solid #ffffff66; border-top-color: white; border-radius: 50%; animation: login-girar .7s linear infinite; }
+@keyframes login-girar { to { transform: rotate(360deg); } }
+.login-erro { margin: 6px 0 0; padding: 12px; border-radius: 10px; background: #fee2e2; color: #991b1b; font-size: 14px; }
+.login-alternativo { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--borda-escura); color: #c1d4ca; font-size: 14px; }
+.login-alternativo summary { cursor: pointer; font-weight: 600; }
+.login-alternativo form { margin-top: 12px; }
+.login-secundario { margin-top: 8px; background: transparent; border: 1px solid #9cb7aa; color: #fff; }
+.porta-sessao { grid-column: 1 / -1; display: flex; justify-content: flex-end; }
+.porta-sessao button { border: 1px solid var(--borda-escura); border-radius: 10px; padding: 9px 18px; color: white; background: var(--fundo-painel); cursor: pointer; }
+
 .porta-layout {
   min-height: 100vh;
   max-width: 1180px;

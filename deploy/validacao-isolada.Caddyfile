@@ -1,0 +1,57 @@
+{
+  admin off
+  skip_install_trust
+  auto_https disable_redirects
+  http_port 8080
+  https_port 8443
+}
+
+https://localhost:8443 {
+  tls internal
+  header {
+    -Server
+    X-Content-Type-Options nosniff
+    X-Frame-Options DENY
+    Referrer-Policy same-origin
+  }
+  @rotas_internas {
+    path_regexp ^/api/[^/]+/(interno|demo|ready)(/|$)
+  }
+  @rotas_usuarios_internas {
+    path /api/usuarios/discentes/validacao /api/usuarios/usuarios /api/usuarios/usuarios/*
+  }
+  route {
+    respond @rotas_internas 404
+    respond @rotas_usuarios_internas 404
+    handle_path /api/usuarios/* {
+      reverse_proxy usuarios:3003
+    }
+    handle_path /api/salas/* {
+      reverse_proxy salas:3002
+    }
+    handle_path /api/reservas/* {
+      reverse_proxy reservas:3001
+    }
+    handle_path /api/chaves/* {
+      reverse_proxy chaves:3004
+    }
+    handle_path /api/notificacoes/* {
+      reverse_proxy notificacoes:3005
+    }
+    handle_path /api/porta/* {
+      reverse_proxy acesso-porta:3006
+    }
+    @porta_raiz path /porta
+    redir @porta_raiz /porta/ 308
+    handle_path /porta/* {
+      root * /srv/porta
+      try_files {path} /index.html
+      file_server
+    }
+    handle {
+      root * /srv/principal
+      try_files {path} /index.html
+      file_server
+    }
+  }
+}

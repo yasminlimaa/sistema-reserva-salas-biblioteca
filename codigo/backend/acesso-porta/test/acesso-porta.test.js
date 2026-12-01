@@ -11,26 +11,30 @@ const outro = '20000000-0000-4000-8000-000000000002';
 const id = '30000000-0000-4000-8000-000000000001';
 const base = Date.parse('2030-01-15T01:30:00Z');
 const reserva = { reserva_id: id, sala_id: sala, status: 'confirmada', inicio: '2030-01-15T01:40:00Z', fim: '2030-01-15T02:40:00Z' };
-const auth = { authorization: `Bearer ${employee}` };
+const authFor = (salaId = sala) => ({ authorization: `Bearer ${employee}`, cookie: `__Host-porta_dispositivo=${salaId}` });
+const auth = authFor();
 function setup() {
   let clock = base;
   let atual = reserva;
   const requests = [];
   const app = buildApp({ signingSecret: secret, serviceToken: employee, now: () => new Date(clock),
+    deviceRepository: { identificar: async (valor) => ({ sala_id: valor }) },
     acionarPorta: async () => ({ acionado: true, modo: 'simulado', em: new Date(clock).toISOString() }),
     fetchImpl: async (url, opts) => {
       requests.push({ url, auth: opts.headers.authorization });
       const u = new URL(url);
+      if (u.pathname === '/auth/me') return new Response(JSON.stringify({ perfil: 'funcionario', ativo: true }), { status: opts.headers.authorization === `Bearer ${employee}` ? 200 : 401 });
       if (u.pathname === `/reservas/${id}`) return new Response(JSON.stringify(atual), { status: opts.headers.authorization === 'Bearer participante' ? 200 : 403 });
       if (u.pathname === '/reservas') return new Response(JSON.stringify({ reservas: [atual] }), { status: 200 });
-      if (u.pathname === `/salas/${sala}`) return new Response(JSON.stringify({ sala_id: sala, nome: 'Sala' }), { status: 200 });
+      const salaConsultada = u.pathname.slice('/salas/'.length);
+      if (u.pathname.startsWith('/salas/') && [sala, outro, '20000000-0000-4000-8000-000000000003'].includes(salaConsultada)) return new Response(JSON.stringify({ sala_id: salaConsultada, nome: 'Sala' }), { status: 200 });
       return new Response('{}', { status: 401 });
     },
   });
   return { app, requests, setClock: (x) => { clock = x; }, setReserva: (x) => { atual = x; } };
 }
 const issue = (app, token = 'participante') => app.inject({ method: 'POST', url: `/porta/reservas/${id}/qrcode`, headers: { authorization: `Bearer ${token}` } });
-const validate = (app, qrConteudo, salaId = sala) => app.inject({ method: 'POST', url: '/porta/validar-qr', payload: { qrConteudo, salaId, reservaIdEsperada: id } });
+const validate = (app, qrConteudo, salaId = sala) => app.inject({ method: 'POST', url: '/porta/validar-qr', headers: authFor(salaId), payload: { qrConteudo, reservaIdEsperada: id } });
 
 test('assinatura autêntica, adulteração e expiração', () => {
   const qr = assinarQr(id, sala, secret, base);
@@ -81,6 +85,85 @@ test('API recusa assinatura adulterada e token expirado', async t => {
   assert.equal((await validate(app, `${body}.${sig[0] === 'A' ? 'B' : 'A'}${sig.slice(1)}`)).statusCode, 400);
   setClock(base + 300000);
   assert.equal((await validate(app, qr)).statusCode, 400);
+});
+
+test('cada leitor aceita somente QR Code da sua própria sala', async t => {
+  const { app, setReserva } = setup(); t.after(() => app.close());
+  const salas = [
+    '20000000-0000-4000-8000-000000000001',
+    '20000000-0000-4000-8000-000000000002',
+    '20000000-0000-4000-8000-000000000003',
+  ];
+
+  for (const [indice, salaDoLeitor] of salas.entries()) {
+    const reservaDaSala = {
+      reserva_id: `30000000-0000-4000-8000-${String(indice + 1).padStart(12, '0')}`,
+      sala_id: salaDoLeitor,
+      status: 'confirmada', inicio: reserva.inicio, fim: reserva.fim,
+    };
+    setReserva(reservaDaSala);
+    const agenda = await app.inject({ url: `/porta/${salaDoLeitor}/dia?data=2030-01-14`, headers: authFor(salaDoLeitor) });
+    assert.equal(agenda.statusCode, 200, `Leitor ${indice + 1} deve carregar a agenda da sua sala`);
+    assert.equal(agenda.json().sala.sala_id, salaDoLeitor);
+    assert.deepEqual(agenda.json().reservas.map((item) => item.sala_id), [salaDoLeitor]);
+    const qrDaSala = assinarQr(reservaDaSala.reserva_id, salaDoLeitor, secret, base);
+    const aceita = await app.inject({ method: 'POST', url: '/porta/validar-qr', headers: authFor(salaDoLeitor), payload: {
+      qrConteudo: qrDaSala, salaId: salaDoLeitor, reservaIdEsperada: reservaDaSala.reserva_id,
+    } });
+    assert.equal(aceita.statusCode, 200, `Sala ${indice + 1} deve aceitar seu QR Code`);
+
+    for (const outraSala of salas.filter((idSala) => idSala !== salaDoLeitor)) {
+      const recusada = await app.inject({ method: 'POST', url: '/porta/validar-qr', headers: authFor(outraSala), payload: {
+        qrConteudo: qrDaSala, salaId: outraSala, reservaIdEsperada: reservaDaSala.reserva_id,
+      } });
+      assert.equal(recusada.statusCode, 403, `Sala ${indice + 1} deve recusar QR de outra sala`);
+    }
+  }
+});
+
+test('agenda e validação bloqueiam sala inexistente', async t => {
+  const { app } = setup(); t.after(() => app.close());
+  const inexistente = '20000000-0000-4000-8000-000000000099';
+  assert.equal((await app.inject({ url: `/porta/${inexistente}/dia`, headers: authFor(inexistente) })).statusCode, 404);
+  const qr = assinarQr(id, inexistente, secret, base);
+  const resposta = await app.inject({ method: 'POST', url: '/porta/validar-qr', headers: authFor(inexistente), payload: { qrConteudo: qr, salaId: inexistente, reservaIdEsperada: id } });
+  assert.equal(resposta.statusCode, 400);
+});
+
+test('validação ignora identificação de sala enviada pelo cliente', async t => {
+  const { app } = setup(); t.after(() => app.close());
+  const qrConteudo = assinarQr(id, sala, secret, base);
+  const resposta = await app.inject({ method: 'POST', url: '/porta/validar-qr', headers: authFor(outro), payload: { qrConteudo, salaId: sala, reservaIdEsperada: id } });
+  assert.equal(resposta.statusCode, 403);
+});
+
+test('recusa QR cuja sala coincide com o leitor mas diverge da reserva', async t => {
+  const { app, setReserva } = setup(); t.after(() => app.close());
+  setReserva({ ...reserva, sala_id: outro });
+  const qrConteudo = assinarQr(id, sala, secret, base);
+  const resposta = await app.inject({ method: 'POST', url: '/porta/validar-qr', headers: auth, payload: { qrConteudo, salaId: sala, reservaIdEsperada: id } });
+  assert.equal(resposta.statusCode, 403);
+  assert.equal(resposta.json().liberado, false);
+});
+
+test('agenda descarta reservas de outras salas em resposta misturada', async t => {
+  const salas = ['20000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000003'];
+  const misturadas = salas.map((sala_id, i) => ({ ...reserva, reserva_id: `${id.slice(0, -1)}${i + 1}`, sala_id }));
+  const consultas = [];
+  const app = buildApp({ signingSecret: secret, serviceToken: employee, now: () => new Date(base), deviceRepository: { identificar: async (valor) => ({ sala_id: valor }) }, fetchImpl: async (url) => {
+    const u = new URL(url);
+    if (u.pathname === '/auth/me') return Response.json({ perfil: 'funcionario', ativo: true });
+    if (u.pathname === '/reservas') { consultas.push(u.searchParams.get('sala_id')); return Response.json({ reservas: misturadas }); }
+    if (salas.some((s) => u.pathname === `/salas/${s}`)) return Response.json({ sala_id: u.pathname.split('/').pop(), nome: 'Sala' });
+    return new Response('{}', { status: 404 });
+  } });
+  t.after(() => app.close());
+  for (const salaId of salas) {
+    const resposta = await app.inject({ url: `/porta/${salaId}/dia`, headers: authFor(salaId) });
+    assert.equal(resposta.statusCode, 200);
+    assert.deepEqual(resposta.json().reservas.map((r) => r.sala_id), [salaId]);
+  }
+  assert.deepEqual(consultas, salas);
 });
 
 test('Chaves associa apenas a reserva lida, não outra da mesma sala', () => {

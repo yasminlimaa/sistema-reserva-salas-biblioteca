@@ -157,6 +157,11 @@ test('integração completa em DEPLOY_MODE: autenticação real, PII minimizado,
         sessionsMap.set(hash, { id, expira, revogada: false });
         return { rows: [] };
       }
+      if (q.startsWith('UPDATE usuarios.sessoes SET revogada_em = now()')) {
+        const session = sessionsMap.get(values[0]);
+        if (session) session.revogada = true;
+        return { rows: [] };
+      }
       if (q.includes('FROM usuarios.usuarios WHERE email = $1')) {
         const row = [...usersMap.values()].find((u) => u.email === values[0]);
         return { rows: row ? [row] : [] };
@@ -326,6 +331,7 @@ test('integração completa em DEPLOY_MODE: autenticação real, PII minimizado,
   notificacoesApp = buildNotificacoes({ pool: notificacoesPool, directory: createNotificacoesDeploy(baseDeployEnv, { fetchImpl: fetchBetween }), deployMode: true });
   portaApp = buildAcessoPorta({
     ...createPortaDeployConfig(baseDeployEnv),
+    deviceRepository: { identificar: async (valor) => /^20000000-0000-4000-8000-00000000000[123]$/.test(valor) ? { sala_id: valor } : null },
     fetchImpl: fetchBetween,
     now: () => new Date(fixedNowMs),
   });
@@ -410,18 +416,34 @@ test('integração completa em DEPLOY_MODE: autenticação real, PII minimizado,
   assert.equal((await portaApp.inject({ method: 'POST', url: '/porta/validar-qr', payload: { qrConteudo, salaId: roomId } })).statusCode, 401);
   assert.equal((await portaApp.inject({ method: 'POST', url: '/porta/validar-qr', headers: studentHeaders, payload: { qrConteudo, salaId: roomId } })).statusCode, 403);
 
-  // Token do terminal da porta abre agenda (sem PII) e valida QR, mas NÃO acessa leituras-qr
+  // Token de terminal isolado não substitui a sessão do funcionário e o dispositivo.
   const terminalHeaders = { authorization: `Bearer ${deploySecrets.PORTA_TERMINAL_TOKEN}` };
   assert.equal((await portaApp.inject({ url: '/porta/leituras-qr', headers: terminalHeaders })).statusCode, 401);
+  assert.equal((await portaApp.inject({ url: `/porta/${roomId}/dia?data=2070-01-01`, headers: terminalHeaders })).statusCode, 401);
+  const dispositivoHeaders = (salaId) => ({ ...employeeHeaders, cookie: `__Host-porta_dispositivo=${salaId}` });
 
-  const agendaPorta = await portaApp.inject({ url: `/porta/${roomId}/dia?data=2070-01-01`, headers: terminalHeaders });
+  const agendaPorta = await portaApp.inject({ url: `/porta/${roomId}/dia?data=2070-01-01`, headers: dispositivoHeaders(roomId) });
   assert.equal(agendaPorta.statusCode, 200);
   assert.equal(agendaPorta.json().reservas.length, 1);
   assert.equal(agendaPorta.json().reservas[0].participante_ids, undefined);
   assert.equal(agendaPorta.json().reservas[0].responsavel_id, undefined);
 
+  // As três salas coexistem na base simulada; a consulta atravessa Porta e Reservas.
+  const outrasSalas = ['20000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000003'];
+  for (const [i, salaId] of outrasSalas.entries()) {
+    roomsMap.set(salaId, { sala_id: salaId, nome: `Sala 0${i + 2}`, capacidade: 8, bloco: 'Bloco A', ativa: true });
+    const reservaExtraId = `30000000-0000-4000-8000-00000000000${i + 2}`;
+    reservationsMap.set(reservaExtraId, { reserva_id: reservaExtraId, sala_id: salaId, inicio: '2070-01-01T12:00:00Z', fim: '2070-01-01T13:00:00Z', status: 'confirmada' });
+  }
+  for (const salaId of [roomId, ...outrasSalas]) {
+    const resposta = await portaApp.inject({ url: `/porta/${salaId}/dia?data=2070-01-01`, headers: dispositivoHeaders(salaId) });
+    assert.equal(resposta.statusCode, 200);
+    assert.equal(resposta.json().reservas.length, 1);
+    assert.equal(resposta.json().reservas[0].sala_id, salaId);
+  }
+
   const validacao = await portaApp.inject({
-    method: 'POST', url: '/porta/validar-qr', headers: terminalHeaders,
+    method: 'POST', url: '/porta/validar-qr', headers: dispositivoHeaders(roomId),
     payload: { qrConteudo, salaId: roomId, reservaIdEsperada: reservaId },
   });
   assert.equal(validacao.statusCode, 200);
@@ -438,4 +460,7 @@ test('integração completa em DEPLOY_MODE: autenticação real, PII minimizado,
   // Notificações autentica sessão real
   const avisosRes = await notificacoesApp.inject({ url: '/avisos', headers: studentHeaders });
   assert.equal(avisosRes.statusCode, 200);
+  assert.equal((await usuariosApp.inject({ method: 'POST', url: '/auth/logout', headers: employeeHeaders })).statusCode, 204);
+  assert.equal((await portaApp.inject({ url: '/porta/dia', headers: dispositivoHeaders(roomId) })).statusCode, 401);
+  assert.equal((await portaApp.inject({ url: '/porta/dispositivo', headers: { cookie: dispositivoHeaders(roomId).cookie } })).json().pareado, true);
 });
