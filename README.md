@@ -4,6 +4,8 @@ Projeto da disciplina de **Sistemas Distribuídos** que informatiza a reserva de
 
 A arquitetura é formada por **cinco serviços independentes** que se comunicam por APIs REST e mensageria, com foco em integridade sob concorrência: duas tentativas simultâneas de reservar a mesma sala, ou de incluir o mesmo discente em reservas sobrepostas, não podem terminar confirmadas.
 
+**Acesse o sistema:** https://35-209-141-172.sslip.io/
+
 ## Funcionalidades
 
 - Cadastro e autenticação de discentes e funcionários, com sessões próprias e senhas com hash (scrypt)
